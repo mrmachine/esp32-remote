@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "kind": "target",
+  "id": "xgimi_titan_noir",
+  "name": "XGIMI Titan Noir",
+  "transport": "ble_hid",
+  "action_order": [
+    "mute",
+    "shortcut_1",
+    "shortcut_2",
+    "shortcut_3",
+    "shortcut_4",
+    "autofocus",
+    "manual_focus",
+    "picture",
+    "input",
+    "cursor_up",
+    "cursor_down",
+    "cursor_left",
+    "cursor_right",
+    "cursor_enter",
+    "back",
+    "settings_menu",
+    "game_menu",
+    "home",
+    "volume_down",
+    "volume_up"
+  ],
+  "identity": {
+    "name": "XGIMI RC",
+    "captured_name": "XGIMI RC",
+    "appearance": 960,
+    "manufacturer": "Seneasy",
+    "model": "XGIMI RC",
+    "serial_number": "20260205",
+    "firmware_revision": "V1.0.0",
+    "pnp_id": {
+      "vendor_id_source": 2,
+      "vendor_id": 13,
+      "product_id": 14403,
+      "product_version": 3
+    },
+    "hid_descriptor": "05010906A10105070906A101850195087508150025FF190029FF8100C0050C0901A1018502950375101500269C0219002A9C028100C0C0"
+  },
+  "pairing": {
+    "advertised_name": "XGIMI RC",
+    "service_uuids": ["1812"],
+    "appearance": 384,
+    "company_id": 13,
+    "manufacturer_data": "383802000001",
+    "general_advertisement": "0201050303121809FF0D00383802000001",
+    "scan_response": "09095847494D49205243031980010CFF0D00FFFF425256312E3030",
+    "sequence": {
+      "initial_mode": "directed_to_target",
+      "fallback_mode": "connectable_general",
+      "first_observed_fallback_ms": 1949
+    },
+    "proximity_mm": 100,
+    "installation_specific": false,
+    "automatic_admission": "unresolved"
+  },
+  "wake": {
+    "strategy": "counter",
+    "advertised_name": "XGIMI RC",
+    "company_id": 70,
+    "template": "00000000000000FFFFFF3043524B544D",
+    "payload_length": 16,
+    "target_address_binding": {
+      "offset": 1,
+      "width": 6,
+      "byte_order": "reverse"
+    },
+    "counter": {
+      "offset": 0,
+      "width": 1,
+      "byte_order": "big",
+      "step": 1,
+      "modulus": 256
+    },
+    "dwell_ms": 1500,
+    "off_air_gap_ms": 500,
+    "requires_private_wake_material": false
+  },
+  "power": {
+    "observation": "connection",
+    "off_debounce_ms": 500,
+    "off_settle_ms": 15000,
+    "off_action": "power_off",
+    "on_strategy": "wake",
+    "unknown_policy": "explicit_only"
+  },
+  "actions": [
+    {"id":"mute","name":"Mute","icon":"mdi:volume-mute","variants":[{"id":"short","name":"Mute","entity_name":"mute","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"BD0100000000"}]}]},
+    {"id":"shortcut_1","name":"Shortcut 1","icon":"mdi:numeric-1-box","variants":[{"id":"short","name":"Shortcut 1","entity_name":"shortcut_1","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"1D0200000000"}]}]},
+    {"id":"shortcut_2","name":"Shortcut 2","icon":"mdi:numeric-2-box","variants":[{"id":"short","name":"Shortcut 2","entity_name":"shortcut_2","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"1F0200000000"}]}]},
+    {"id":"shortcut_3","name":"Shortcut 3","icon":"mdi:numeric-3-box","variants":[{"id":"short","name":"Shortcut 3","entity_name":"shortcut_3","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"210200000000"}]}]},
+    {"id":"shortcut_4","name":"Shortcut 4","icon":"mdi:numeric-4-box","variants":[{"id":"short","name":"Shortcut 4","entity_name":"shortcut_4","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"220200000000"}]}]},
+    {"id":"autofocus","name":"Autofocus","icon":"mdi:focus-field","variants":[{"id":"short","name":"Autofocus","entity_name":"autofocus","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000440000000000"}]}]},
+    {"id":"manual_focus","name":"Manual Focus","icon":"mdi:focus-field","variants":[{"id":"short","name":"Manual Focus","entity_name":"manual_focus","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"00003D0000000000"}]}]},
+    {"id":"picture","name":"Picture","icon":"mdi:image-outline","variants":[{"id":"short","name":"Picture","entity_name":"picture","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"230200000000"}]}]},
+    {"id":"input","name":"Input","icon":"mdi:login","variants":[{"id":"short","name":"Input","entity_name":"input","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"consumer","report_id":2,"data":"BC0100000000"}]}]},
+    {"id":"cursor_up","name":"Cursor Up","icon":"mdi:chevron-up","variants":[{"id":"short","name":"Cursor Up","entity_name":"cursor_up","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000520000000000"}]}]},
+    {"id":"cursor_down","name":"Cursor Down","icon":"mdi:chevron-down","variants":[{"id":"short","name":"Cursor Down","entity_name":"cursor_down","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000510000000000"}]}]},
+    {"id":"cursor_left","name":"Cursor Left","icon":"mdi:chevron-left","variants":[{"id":"short","name":"Cursor Left","entity_name":"cursor_left","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000500000000000"}]}]},
+    {"id":"cursor_right","name":"Cursor Right","icon":"mdi:chevron-right","variants":[{"id":"short","name":"Cursor Right","entity_name":"cursor_right","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"00004F0000000000"}]}]},
+    {"id":"cursor_enter","name":"Cursor Enter","icon":"mdi:checkbox-blank-circle-outline","variants":[{"id":"short","name":"Cursor Enter","entity_name":"cursor_enter","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000280000000000"}]}]},
+    {"id":"back","name":"Back","icon":"mdi:arrow-left","variants":[{"id":"short","name":"Back","entity_name":"back","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000290000000000"}]}]},
+    {"id":"settings_menu","name":"Settings Menu","icon":"mdi:cog","variants":[{"id":"short","name":"Settings Menu","entity_name":"settings_menu","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000410000000000"}]}]},
+    {"id":"game_menu","name":"Game Menu","icon":"mdi:gamepad-variant-outline","variants":[{"id":"short","name":"Game Menu","entity_name":"game_menu","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000650000000000"}]}]},
+    {"id":"home","name":"Home","icon":"mdi:home","variants":[{"id":"short","name":"Home","entity_name":"home","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"00004A0000000000"}]}]},
+    {"id":"volume_down","name":"Volume Down","icon":"mdi:volume-minus","variants":[{"id":"short","name":"Volume Down","entity_name":"volume_down","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000810000000000"}]}]},
+    {"id":"volume_up","name":"Volume Up","icon":"mdi:volume-plus","variants":[{"id":"short","name":"Volume Up","entity_name":"volume_up","replay_duration_ms":100,"events":[{"at_ms":0,"report_type":"keyboard","report_id":1,"data":"0000800000000000"}]}]}
+  ]
+}

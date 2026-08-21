@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://esp32-remote.local/schema/profile-v1.json",
+  "title": "esp32-remote profile v1",
+  "type": "object",
+  "required": ["schema_version", "kind", "id", "name"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "kind": {"enum": ["target", "input", "capture"]},
+    "capture_role": {"enum": ["target", "control"]},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$"},
+    "name": {"type": "string", "minLength": 1},
+    "transport": {"enum": ["ble_hid", "classic_hid", "ir"]},
+    "identity": {"$ref": "#/$defs/identity"},
+    "pairing": {"$ref": "#/$defs/pairingSignal"},
+    "pairing_capture": {"type": "object"},
+    "wake": {"$ref": "#/$defs/wakeProgram"},
+    "power": {"$ref": "#/$defs/powerObservation"},
+    "actions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/action"}
+    },
+    "action_order": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$"},
+      "uniqueItems": true
+    },
+    "profiles": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "bindings": {"type": "array", "items": {"$ref": "#/$defs/binding"}},
+    "advertisements": {"type": "array", "items": {"type": "object"}},
+    "trials": {"type": "array", "items": {"$ref": "#/$defs/rawTrial"}},
+    "hid": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "descriptor": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"}
+      }
+    },
+    "sanitised": {"type": "boolean"},
+    "provenance": {"type": "object"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "target"}}, "required": ["kind"]},
+      "then": {"required": ["transport", "identity", "power", "actions"]}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "input"}}, "required": ["kind"]},
+      "then": {"required": ["transport", "actions"]}
+    }
+  ],
+  "$defs": {
+    "identity": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 64},
+        "captured_name": {"type": "string"},
+        "appearance": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "manufacturer": {"type": "string"},
+        "model": {"type": "string"},
+        "serial_number": {"type": "string"},
+        "firmware_revision": {"type": "string"},
+        "pnp_id": {"$ref": "#/$defs/pnpIdentity"},
+        "hid_descriptor": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "services": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "pnpIdentity": {
+      "type": "object",
+      "required": ["vendor_id_source", "vendor_id", "product_id", "product_version"],
+      "properties": {
+        "vendor_id_source": {"enum": [1, 2]},
+        "vendor_id": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "product_id": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "product_version": {"type": "integer", "minimum": 0, "maximum": 65535}
+      },
+      "additionalProperties": false
+    },
+    "counterField": {
+      "type": "object",
+      "required": ["offset", "width", "byte_order", "step", "modulus"],
+      "properties": {
+        "offset": {"type": "integer", "minimum": 0},
+        "width": {"type": "integer", "minimum": 1, "maximum": 4},
+        "byte_order": {"enum": ["big", "little"]},
+        "step": {"type": "integer", "minimum": 1},
+        "modulus": {"type": "integer", "minimum": 2},
+        "last_observed": {"type": "integer", "minimum": 0}
+      }
+    },
+    "targetAddressBinding": {
+      "type": "object",
+      "required": ["offset", "width", "byte_order"],
+      "properties": {
+        "offset": {"type": "integer", "minimum": 0},
+        "width": {"const": 6},
+        "byte_order": {"const": "reverse"}
+      },
+      "additionalProperties": false
+    },
+    "pairingSignal": {
+      "type": "object",
+      "properties": {
+        "advertised_name": {"type": "string"},
+        "service_uuids": {"type": "array", "items": {"type": "string"}},
+        "appearance": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "company_id": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "manufacturer_data": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "general_advertisement": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "scan_response": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "sequence": {
+          "type": "object",
+          "properties": {
+            "initial_mode": {"enum": ["directed_to_target", "connectable_general"]},
+            "fallback_mode": {"enum": ["connectable_general"]},
+            "first_observed_fallback_ms": {"type": "integer", "minimum": 0}
+          }
+        },
+        "proximity_mm": {"type": "integer", "minimum": 0},
+        "installation_specific": {"type": "boolean"},
+        "automatic_admission": {"enum": ["verified", "manual_only", "unresolved"]}
+      }
+    },
+    "wakeProgram": {
+      "type": "object",
+      "required": ["strategy"],
+      "properties": {
+        "strategy": {"enum": ["static", "counter"]},
+        "advertised_name": {"type": "string"},
+        "company_id": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "payload": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "template": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"},
+        "counter": {"$ref": "#/$defs/counterField"},
+        "target_address_binding": {"$ref": "#/$defs/targetAddressBinding"},
+        "dwell_ms": {"type": "integer", "minimum": 1},
+        "off_air_gap_ms": {"type": "integer", "minimum": 1},
+        "requires_private_wake_material": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"strategy": {"const": "counter"}}},
+          "then": {"required": ["counter"]}
+        }
+      ]
+    },
+    "powerObservation": {
+      "type": "object",
+      "required": ["observation"],
+      "properties": {
+        "observation": {"enum": ["connection", "advertisement", "unknown"]},
+        "off_debounce_ms": {"type": "integer", "minimum": 0},
+        "off_settle_ms": {"type": "integer", "minimum": 0},
+        "off_action": {"type": "string"},
+        "on_strategy": {"type": "string"},
+        "unknown_policy": {"enum": ["explicit_only"]}
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["at_ms", "report_type", "report_id", "data"],
+      "properties": {
+        "at_ms": {"type": "integer", "minimum": 0},
+        "report_type": {"enum": ["keyboard", "consumer", "raw"]},
+        "report_id": {"type": "integer", "minimum": 0, "maximum": 255},
+        "data": {"type": "string", "pattern": "^(?:[0-9A-Fa-f]{2})+$"}
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["id", "name", "replay_duration_ms", "events"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$"},
+        "name": {"type": "string", "minLength": 1},
+        "replay_duration_ms": {"type": "integer", "minimum": 1, "maximum": 60000},
+        "release": {"enum": ["implicit_zero", "explicit", "none"]},
+        "repeat": {
+          "type": "object",
+          "required": ["mode"],
+          "properties": {
+            "mode": {"enum": ["none", "fixed", "while_held"]},
+            "interval_ms": {"type": "integer", "minimum": 1},
+            "count": {"type": "integer", "minimum": 1}
+          }
+        },
+        "events": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/event"}}
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["id", "name", "variants"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$"},
+        "name": {"type": "string", "minLength": 1},
+        "variants": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/variant"}}
+      }
+    },
+    "binding": {
+      "type": "object",
+      "required": ["source", "command"],
+      "properties": {
+        "source": {
+          "type": "object",
+          "required": ["profile", "action", "variant"],
+          "properties": {
+            "profile": {"type": "string"},
+            "action": {"type": "string"},
+            "variant": {"type": "string"}
+          }
+        },
+        "command": {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {"enum": ["target_action", "power_on", "power_off", "power_toggle", "select_target", "screen_shaker"]},
+            "target": {"type": "string"},
+            "action": {"type": "string"},
+            "variant": {"type": "string"},
+            "value": {}
+          }
+        }
+      }
+    },
+    "rawTrial": {
+      "type": "object",
+      "required": ["label", "variant", "duration_ms", "events"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "variant": {"type": "string", "minLength": 1},
+        "duration_ms": {"type": "integer", "minimum": 1},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/event"}}
+      }
+    }
+  }
+}
