@@ -1,0 +1,231 @@
+substitutions:
+  device_name: esp32-remote
+  friendly_name: ESP32 REMOTE
+  ble_remote_name: ESP32 REMOTE
+  confirmation_button_gpio: GPIO39
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  comment: ESP32 Bluetooth remote learner and universal-remote bridge
+  project:
+    name: esp32-remote.combined
+    version: 1.0.0
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components:
+      - esp32_ble
+      - esp32_ble_server
+      - target_remote
+      - esp32_remote
+      - esp32_remote_config
+      - esp32_remote_web
+
+esp32:
+  board: esp32dev
+  partitions: esp32-remote-partitions.csv
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: "4"
+      CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM: "16"
+      CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM: "16"
+      CONFIG_ESP_WIFI_RX_BA_WIN: "4"
+      CONFIG_ESP_WIFI_TX_BA_WIN: "4"
+      CONFIG_ESP_WIFI_MGMT_SBUF_NUM: "16"
+      # Preserve runtime assertion checks but omit their duplicate source-text
+      # strings, and omit unused TLS error prose. The web UI and serial pairing
+      # diagnostics use ESP-IDF Bluetooth status values rather than either table.
+      CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT: "y"
+      CONFIG_MBEDTLS_ERROR_STRINGS: "n"
+      # Harmony may establish/authenticate its base Classic link before the HID
+      # host opens SDP.  Keep ESP-IDF's two-link capacity so that hand-off does
+      # not fail at HCI with "Connection Limit Exceeded" (status 0x09).
+      # Each additional controller ACL costs approximately 1.2 KB DRAM.
+      CONFIG_BTDM_CTRL_BR_EDR_MAX_ACL_CONN: "2"
+
+logger:
+  level: INFO
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# With no saved station credentials the ESP32 exposes this unsecured setup
+# network and captive portal. Once credentials are saved it rejoins the home
+# network and the fallback AP closes.
+wifi:
+  reboot_timeout: 0s
+  ap:
+    ssid: "ESP32 REMOTE"
+    ap_timeout: 20s
+
+captive_portal:
+improv_serial:
+
+esp32_ble:
+  id: esp32_ble_controller
+  name: "${ble_remote_name}"
+  # Keep the board's factory public address. ESP32 REMOTE and the original
+  # handset remain distinct devices and can hold concurrent target bonds.
+  io_capability: none
+  auth_req_mode: bond
+  min_key_size: 7
+  max_key_size: 16
+  max_connections: 2
+  disable_bt_logs: true
+
+# The learner starts this scanner only in learner mode. It remains completely
+# idle in bridge mode so it cannot disrupt the target or controller links.
+esp32_ble_tracker:
+  id: learner_tracker
+  ble_id: esp32_ble_controller
+  scan_parameters:
+    interval: 320ms
+    window: 300ms
+    active: true
+    continuous: false
+
+esp32_ble_server:
+  id: rc_ble_server
+  appearance: 0x0180
+  max_clients: 1
+  services:
+    - uuid: 0x180A
+      characteristics:
+        - uuid: 0x2A29
+          id: rc_manufacturer
+          read: true
+          value: "ESP32 REMOTE"
+        - uuid: 0x2A24
+          id: rc_model
+          read: true
+          value: "${ble_remote_name}"
+        - uuid: 0x2A25
+          id: rc_serial_number
+          read: true
+          value: "ESP32REMOTE"
+        - uuid: 0x2A26
+          id: rc_firmware_revision
+          read: true
+          value: "1.0.0"
+        - uuid: 0x2A27
+          read: true
+          value: "ESP32"
+        - uuid: 0x2A28
+          read: true
+          value: "ESP32 REMOTE 1.0.0"
+        - uuid: 0x2A50
+          id: rc_pnp_id
+          read: true
+          # The bundled profile is a safe boot-time fallback. Guided setup can
+          # replace this tuple and the HID descriptor with a learned profile.
+          value: [0x02, 0x0D, 0x00, 0x43, 0x38, 0x03, 0x00]
+    - uuid: 0x180F
+      characteristics:
+        - uuid: 0x2A19
+          read: true
+          notify: true
+          value: [100]
+    - uuid: 0x1812
+      advertise: true
+      characteristics:
+        - uuid: 0x2A4A
+          read: true
+          value: [0x11, 0x01, 0x00, 0x03]
+        - uuid: 0x2A4B
+          id: rc_hid_descriptor
+          read: true
+          value:
+            [
+              0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07,
+              0x09, 0x06, 0xA1, 0x01, 0x85, 0x01, 0x95, 0x08,
+              0x75, 0x08, 0x15, 0x00, 0x25, 0xFF, 0x19, 0x00,
+              0x29, 0xFF, 0x81, 0x00, 0xC0, 0x05, 0x0C, 0x09,
+              0x01, 0xA1, 0x01, 0x85, 0x02, 0x95, 0x03, 0x75,
+              0x10, 0x15, 0x00, 0x26, 0x9C, 0x02, 0x19, 0x00,
+              0x2A, 0x9C, 0x02, 0x81, 0x00, 0xC0, 0xC0
+            ]
+        - uuid: 0x2A4C
+          write_no_response: true
+          value: [0x00]
+        - uuid: 0x2A4E
+          read: true
+          write_no_response: true
+          value: [0x01]
+        - uuid: 0x2A4D
+          id: target_keyboard_report
+          read: true
+          notify: true
+          value: [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+          descriptors:
+            # Original handle order is value 47, CCCD 48, reference 49.
+            - uuid: 0x2902
+              read: true
+              write: true
+              max_length: 2
+              value: [0x00, 0x00]
+            - uuid: 0x2908
+              read: true
+              write: false
+              value: [0x01, 0x01]
+        - uuid: 0x2A4D
+          id: target_consumer_report
+          read: true
+          notify: true
+          value: [0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+          descriptors:
+            # Original handle order is value 51, CCCD 52, reference 53.
+            - uuid: 0x2902
+              read: true
+              write: true
+              max_length: 2
+              value: [0x00, 0x00]
+            - uuid: 0x2908
+              read: true
+              write: false
+              value: [0x02, 0x01]
+
+esp32_remote:
+  id: target_remote_controller
+  profile: profiles/xgimi-titan-noir.profile.json
+  remote_name: "${ble_remote_name}"
+  tap_duration_ms: 100
+  ble_id: esp32_ble_controller
+  ble_server_id: rc_ble_server
+  keyboard_report_id: target_keyboard_report
+  consumer_report_id: target_consumer_report
+  manufacturer_id: rc_manufacturer
+  model_id: rc_model
+  serial_number_id: rc_serial_number
+  firmware_revision_id: rc_firmware_revision
+  pnp_id: rc_pnp_id
+  hid_descriptor_id: rc_hid_descriptor
+
+esp32_remote_config:
+  id: learner_controller
+  ble_id: esp32_ble_controller
+  esp32_ble_id: learner_tracker
+  http_port: 80
+  known_profiles:
+    - profiles/xgimi-titan-noir.profile.json
+  confirmation_button_pin:
+    number: ${confirmation_button_gpio}
+    allow_other_uses: true
+    inverted: true
+    mode:
+      input: true
+
+esp32_remote_web:
+  id: bridge_web
+  remote_id: target_remote_controller
+  http_port: 80
+  confirmation_button_pin:
+    number: ${confirmation_button_gpio}
+    allow_other_uses: true
+    inverted: true
+    mode:
+      input: true
