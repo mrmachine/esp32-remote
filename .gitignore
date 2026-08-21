@@ -1,0 +1,12 @@
+/.esphome/
+/.venv/
+/secrets.yaml
+/esp32_remote.yaml
+/captures/
+/.generated/
+/dist/
+*.esp32_remote-capture.json
+*.private.json
+__pycache__/
+*.py[cod]
+.DS_Store

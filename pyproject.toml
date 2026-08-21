@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp32-remote"
+version = "1.0.0"
+description = "Profile and firmware tools for ESP32 REMOTE"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+esp32-remote = "esp32_remote.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["esp32_remote*"]
