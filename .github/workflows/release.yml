@@ -1,0 +1,29 @@
+name: Release firmware
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -e .
+      - run: python scripts/create_secrets.py
+      - run: python -m unittest discover -v
+      - run: esp32-remote firmware build
+      - run: mkdir -p dist && cp .esphome/build/esp32-remote/build/firmware.factory.bin dist/esp32-remote.factory.bin
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/esp32-remote.factory.bin --generate-notes --title "$GITHUB_REF_NAME"
