@@ -5,6 +5,8 @@
 /captures/
 /.generated/
 /dist/
+/components/esp32_remote_config/learner_ui.h
+/components/esp32_remote_web/bridge_ui.h
 *.esp32_remote-capture.json
 *.private.json
 __pycache__/

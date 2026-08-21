@@ -12,6 +12,7 @@ from .generator import (
     run_esphome,
 )
 from .profile import ProfileError, load_profile, sanitise_profile
+from .web_ui import generated_web_ui
 
 
 def _profile_command(args: argparse.Namespace) -> None:
@@ -31,7 +32,8 @@ def _profile_command(args: argparse.Namespace) -> None:
 def _firmware_command(args: argparse.Namespace) -> None:
     action = "compile" if args.firmware_action == "build" else "run"
     extra = ["--device", args.device] if args.device else []
-    run_esphome(FIRMWARE, action, extra)
+    with generated_web_ui():
+        run_esphome(FIRMWARE, action, extra)
 
 
 def build_parser() -> argparse.ArgumentParser:
