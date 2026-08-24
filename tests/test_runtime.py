@@ -114,6 +114,96 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertNotIn("Map/Remap Commands", ui)
 
+    def test_connected_unconfirmed_universal_remote_can_be_unpaired(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is not installed")
+        ui = (ROOT / "components/esp32_remote_config/learner_ui.html").read_text()
+        learner = (
+            ROOT / "components/esp32_remote_config/esp32_remote_config.cpp"
+        ).read_text()
+
+        self.assertEqual(learner.count('<< ",\\\"hid_transport\\\":\\\""'), 2)
+
+        def source(start, end):
+            return ui[ui.index(start) : ui.index(end, ui.index(start))]
+
+        pairing_source = "\n".join(
+            (
+                source(
+                    "function installedControllerBundle()",
+                    "\nfunction targetActionForRow",
+                ),
+                source(
+                    "function universalRemoteIdentity(",
+                    "\nfunction savedPeerAvailable",
+                ),
+                source(
+                    "function selectedPairingPeer(",
+                    "\nfunction clearHidFeedback",
+                ),
+                source(
+                    "function currentPairingIdentity(",
+                    "\nfunction updatePairRecovery",
+                ),
+                source("function updatePairRecovery(", "\nlet activeRequests"),
+            )
+        )
+        scenario = r"""
+const assert = require('node:assert/strict');
+const stagedControllerKey = 'staged-controller';
+const installedControllerKey = 'installed-controller';
+const stored = new Map([[installedControllerKey, JSON.stringify({
+  hid: {name: 'Harmony Keyboard'}
+})]]);
+const localStorage = {getItem: key => stored.get(key) || null};
+let captureRole = 'control';
+let last = {};
+let hidFeedbackOverride = '';
+let hidFeedbackRole = '';
+let devicePickerOpen = false;
+const peer = {selectedOptions: []};
+const remoteName = {value: ''};
+const peerPickerRegion = {};
+const universalPairingTip = {};
+const forgetPairButton = {};
+const peerPickerButton = {};
+const pairButton = {};
+const hidNext = {};
+const editCommandsButton = {};
+const selectedOriginalRemoteStatus = {};
+const hidStatus = {};
+const pairHint = {};
+function currentHidFeedback() { return ''; }
+function updateMappingControlAvailability() {}
+function showRemoteFilename() {}
+function renderRemoteIdentity(element, identity) { element.identity = identity; }
+
+updatePairRecovery({
+  hid_connected: true,
+  hid_name: 'Remote3',
+  hid_address: 'AA:BB:CC:DD:EE:FF',
+  hid_transport: 'ble_hid'
+});
+
+const failures = [];
+if (selectedOriginalRemoteStatus.identity.name !== 'Remote3')
+  failures.push('displayed stale Harmony Keyboard instead of connected Remote3');
+if (forgetPairButton.disabled)
+  failures.push('disabled Unpair while waiting for input');
+if (selectedOriginalRemoteStatus.identity.transport !== 'ble_hid')
+  failures.push('used the stale transport instead of the live transport');
+assert.deepEqual(failures, []);
+"""
+        result = subprocess.run(
+            [node, "-"],
+            input=pairing_source + "\n" + scenario,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_configuration_reset_defers_bond_erasure_until_before_bluetooth_start(self):
         learner = (ROOT / "components/esp32_remote_config/esp32_remote_config.cpp").read_text()
         ble = (ROOT / "components/esp32_ble/ble.cpp").read_text()

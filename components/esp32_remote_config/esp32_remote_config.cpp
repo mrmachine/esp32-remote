@@ -3231,6 +3231,10 @@ std::string ESP32RemoteConfig::state_json_() {
       << ",\"hid_connected\":" << (this->hid_connected_ ? "true" : "false")
       << ",\"hid_pair_complete\":" << (this->hid_pair_complete_ ? "true" : "false")
       << ",\"hid_address\":\"" << json_escape(this->pairing_address_) << "\""
+      << ",\"hid_transport\":\""
+      << transport_name(this->hid_connected_ ? this->hid_transport_
+                                             : this->pairing_transport_)
+      << "\""
       << ",\"saved_controller_address\":\""
       << json_escape(this->persisted_controller_address_) << "\""
       << ",\"saved_controller_name\":\""
@@ -3468,6 +3472,10 @@ std::string ESP32RemoteConfig::guided_state_json_(bool include_devices,
       << ",\"hid_connected\":" << (this->hid_connected_ ? "true" : "false")
       << ",\"hid_pair_complete\":" << (this->hid_pair_complete_ ? "true" : "false")
       << ",\"hid_address\":\"" << json_escape(this->pairing_address_) << "\""
+      << ",\"hid_transport\":\""
+      << transport_name(this->hid_connected_ ? this->hid_transport_
+                                             : this->pairing_transport_)
+      << "\""
       << ",\"saved_controller_address\":\""
       << json_escape(this->persisted_controller_address_) << "\""
       << ",\"saved_controller_name\":\""
