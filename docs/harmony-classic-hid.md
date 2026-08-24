@@ -1,8 +1,8 @@
 # Harmony Keyboard Classic HID pairing
 
-This is a controller-profile case study. ESP32 REMOTE can accept other BLE or
-Bluetooth Classic HID controllers; Harmony Keyboard is documented in detail
-because its pairing and reconnect behaviour was verified on hardware.
+This is a universal-remote profile case study. ESP32 REMOTE can accept other
+BLE or Bluetooth Classic HID universal remotes; Harmony Keyboard is documented
+in detail because its pairing and reconnect behaviour was verified on hardware.
 
 The Harmony Hub exposes a Bluetooth Classic HID device named
 `Harmony Keyboard`. Its observed development address is
@@ -19,9 +19,10 @@ The Harmony Hub exposes a Bluetooth Classic HID device named
    remove only that bond and wait for bond-removal completion.
 7. Open through live SDP for a fresh relationship.
 8. Report PIN/passkey or confirmation callbacks accurately if GAP requests one.
-9. Require the HID open callback and an input report before declaring the
-   universal remote genuinely ready.
-10. Persist the address and bond for subsequent reconnects.
+9. Treat successful bond creation as Pair completion and persist the address,
+   name and transport for subsequent reconnects.
+10. Open the HID service and report any service failure. Do not require an input
+    report to confirm the bond.
 
 A captured descriptor may help a reconnect to a still-bonded device. It must
 not replace live SDP during a fresh relationship: experiments that preloaded it
@@ -71,10 +72,12 @@ verified callback sequence was:
 7. a real Back input report, which changed pairing to verified and persisted
    the address, name and transport
 
-The Back report used Consumer report ID 3. The UI then reported
+The Back report used Consumer report ID 3. In the firmware tested on that date,
+the UI then reported
 `hid_connected=true`, `hid_report_ready=true`, `hid_pair_complete=true`, input
-count one and bond count one. This run passed the fresh-pair gate without
-status 7.
+count one and bond count one. This historical run passed the fresh-pair gate
+without status 7; the accepted product design no longer uses the report as
+pairing confirmation.
 
 After a normal ESP32 reboot, the learner restored the saved address from NVS.
 Entering the universal-remote stage started a bonded reconnect, preloaded the

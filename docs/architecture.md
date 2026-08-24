@@ -1,9 +1,9 @@
 # Architecture and support boundary
 
 ESP32 REMOTE is a profile-driven Bluetooth HID bridge. It learns one remote as
-the target personality, learns another remote as the controller, and translates
-controller input into target reports. The browser remote is a third input source
-for the same target actions.
+the target personality, learns a universal remote for daily input, and
+translates universal-remote input into target reports. The browser remote is a
+third input source for the same target actions.
 
 ## Roles
 
@@ -11,21 +11,21 @@ for the same target actions.
   that should accept the emulated remote.
 - The **original remote** supplies the target BLE identity, report descriptor,
   button reports and, where observable, Power On advertising behaviour.
-- The **controller remote** supplies daily button input. A Harmony Hub presenting
+- The **universal remote** supplies daily button input. A Harmony Hub presenting
   `Harmony Keyboard` is one example, not a product requirement.
 - **ESP32 REMOTE** acts as a BLE HID peripheral towards the target and as a BLE
-  or Bluetooth Classic HID host towards the controller.
+  or Bluetooth Classic HID host towards the universal remote.
 
 ## Runtime flow
 
 1. Guided setup captures or selects a target profile.
-2. It captures a controller HID descriptor and maps its input reports to named
-   target actions.
+2. It captures a universal-remote HID descriptor and maps its input reports to
+   named target actions.
 3. The browser compiles both sanitised profiles into a bounded binary bundle.
 4. The firmware validates every length, type and mapping before saving the
    bundle to NVS.
-5. Bridge mode advertises the target-side BLE HID service, receives controller
-   input and replays the corresponding target action.
+5. Bridge mode advertises the target-side BLE HID service, receives
+   universal-remote input and replays the corresponding target action.
 
 Target events currently use the two report forms common to the remotes this
 project was designed around: an eight-byte keyboard report and a six-byte
@@ -54,10 +54,11 @@ hardware-verified support.
 
 ## Hardware boundary
 
-The production build uses ESP-IDF's dual-mode Bluedroid stack: BLE for the target
-side and BLE or Bluetooth Classic for controller input. The generic `esp32dev`
-build therefore targets the original ESP32 with at least 4 MB flash. Boards that
-provide only BLE cannot run the present Classic HID input path unchanged.
+The production build uses ESP-IDF's dual-mode Bluedroid stack: BLE for the
+target side and BLE or Bluetooth Classic for universal-remote input. The
+generic `esp32dev` build therefore targets the original ESP32 with at least 4
+MB flash. Boards that provide only BLE cannot run the present Classic HID input
+path unchanged.
 
 GPIO39 is the default physical confirmation input. It is configurable at build
 time and does not otherwise tie the firmware to the M5Stack Atom Lite.
@@ -72,7 +73,7 @@ time and does not otherwise tie the firmware to the M5Stack Atom Lite.
   identity values without rebuilding the service graph.
 - Setup and bridge interfaces are pre-compressed into flash.
 - Classic pairing can temporarily suspend target BLE advertising to preserve
-  controller and heap capacity.
+  universal-remote and heap capacity.
 - Build checks enforce OTA, IRAM and DRAM headroom.
 
 These constraints are part of the supported behaviour. A profile that exceeds
@@ -86,5 +87,8 @@ action and wake data; installation-specific addresses and captures are removed.
 
 Protocols outside the current boundary should be added as explicit adapters.
 Likely examples are another target report shape, a vendor GATT service, a
-non-HID controller or Bluetooth Classic target emulation. This keeps the common
-runtime small and makes unsupported behaviour visible.
+non-HID universal remote or Bluetooth Classic target emulation. This keeps the
+common runtime small and makes unsupported behaviour visible.
+
+See [`pairing-lifecycle.md`](pairing-lifecycle.md) for the accepted Pair and
+Unpair behaviour shared by both web modes.

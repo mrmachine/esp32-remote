@@ -68,7 +68,7 @@ The current profile format supports:
 | Role | Current support |
 | --- | --- |
 | Remote being cloned | BLE HID with keyboard and consumer-control input reports |
-| Remote used as the controller | BLE HID or Bluetooth Classic HID |
+| Universal remote | BLE HID or Bluetooth Classic HID |
 | Power-on behaviour | Static or counter-based BLE manufacturer advertisements |
 | Bundled verified profile | XGIMI Titan Noir, including its address-bound Power On packet |
 
@@ -82,9 +82,9 @@ The learner reports an unsupported capture instead of inventing a profile.
 One firmware image contains two modes:
 
 - Setup mode learns a target remote's BLE identity, HID reports, timings and
-  Power On advertisement, then learns the controller remote and its mappings.
+  Power On advertisement, then learns the universal remote and its mappings.
 - Bridge mode exposes the compatible BLE HID target interface, translates input
-  from the controller remote, serves the browser remote and runs the learned
+  from the universal remote, serves the browser remote and runs the learned
   Power On programme.
 
 A normal restart changes modes. Profiles, mappings, bonds and rolling wake

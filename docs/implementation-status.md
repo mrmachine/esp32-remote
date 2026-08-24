@@ -11,11 +11,13 @@ without reflashing.
 - USB factory installation and password-protected ESPHome OTA updates
 - BLE HID target profiles with captured identity, descriptor, keyboard actions,
   consumer-control actions and static or counter-based Power On advertising
-- BLE and Bluetooth Classic HID controller discovery, pairing and mapping
-- browser controls and controller input routed through the same action engine
+- BLE and Bluetooth Classic HID universal-remote discovery, pairing and mapping
+- browser controls and universal-remote input routed through the same action
+  engine
 - separate `power_on` and `power_off` desired-state mappings
 - physical confirmation for disruptive pairing, mode and bond operations
-- saved profiles, mappings, target/controller bonds and wake counter state
+- saved profiles, mappings, target-device and universal-remote bonds and wake
+  counter state
 - sanitised JSON profile export, import and validation
 - bounded capture evidence and runtime configuration suited to original-ESP32
   memory limits
@@ -42,7 +44,8 @@ Hardware verification for that profile established:
 - genuine keyboard and consumer report subscription writes
 - Back, Settings, Down and cursor command delivery
 - saved-bond reconnect after an ESP32 restart
-- native-address coexistence with the original XGIMI RC and a Harmony controller
+- native-address coexistence with the original XGIMI RC and a Harmony universal
+  remote
 - target-specific Android key-layout selection through the profile PnP tuple
 - physical standby wake using the address-derived rolling advertisement
 - automatic cancellation of wake advertising after the target reconnects
@@ -68,7 +71,7 @@ profile verified, test:
 3. representative short and long actions
 4. restart and bonded reconnect
 5. Power On from the target's real standby state
-6. repeated controller reconnects and an extended command soak
+6. repeated universal-remote reconnects and an extended command soak
 
 Record profile-specific results in a separate document so evidence for one model
 does not become a product-wide claim.
