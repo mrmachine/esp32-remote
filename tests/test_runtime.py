@@ -7,13 +7,30 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from esp32_remote.web_ui import compress_web_ui, embed_web_ui, generated_web_ui
+from esp32_remote.web_ui import (
+    compress_web_ui,
+    embed_web_ui,
+    generated_web_ui,
+    render_web_ui_source,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_pairing_lifecycle_contract_matches_both_page_adapters(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is not installed")
+        result = subprocess.run(
+            [node, ROOT / "tests/pairing_lifecycle_contract.js", ROOT],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_universal_remote_guided_mapping_precedes_the_command_list(self):
         ui = (ROOT / "components/esp32_remote_config/learner_ui.html").read_text()
 
@@ -119,6 +136,7 @@ class RuntimeTests(unittest.TestCase):
         if node is None:
             self.skipTest("Node.js is not installed")
         ui = (ROOT / "components/esp32_remote_config/learner_ui.html").read_text()
+        shared_pairing = (ROOT / "components/pairing_lifecycle.js").read_text()
         learner = (
             ROOT / "components/esp32_remote_config/esp32_remote_config.cpp"
         ).read_text()
@@ -130,6 +148,7 @@ class RuntimeTests(unittest.TestCase):
 
         pairing_source = "\n".join(
             (
+                shared_pairing,
                 source(
                     "function installedControllerBundle()",
                     "\nfunction targetActionForRow",
@@ -172,7 +191,7 @@ const pairButton = {};
 const hidNext = {};
 const editCommandsButton = {};
 const selectedOriginalRemoteStatus = {};
-const hidStatus = {};
+const hidStatus = {setAttribute() {}};
 const pairHint = {};
 function currentHidFeedback() { return ''; }
 function updateMappingControlAvailability() {}
@@ -281,15 +300,19 @@ assert.deepEqual(failures, []);
                 directory.mkdir(parents=True)
                 source = ROOT / "components" / component / f"{stem}.html"
                 (directory / f"{stem}.html").write_bytes(source.read_bytes())
+            (root / "components/pairing_lifecycle.js").write_bytes(
+                (ROOT / "components/pairing_lifecycle.js").read_bytes()
+            )
             headers = embed_web_ui(root)
             for header in headers:
                 source = header.with_suffix(".html").read_bytes()
+                rendered = render_web_ui_source(source, root)
                 encoded = bytes(
                     int(value, 16)
                     for value in re.findall(r"0x([0-9A-F]{2})", header.read_text())
                 )
-                self.assertEqual(gzip.decompress(encoded), source)
-                self.assertEqual(encoded, compress_web_ui(source))
+                self.assertEqual(gzip.decompress(encoded), rendered)
+                self.assertEqual(encoded, compress_web_ui(rendered))
 
     def test_firmware_build_headers_are_temporary(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -429,17 +452,17 @@ assert.deepEqual(failures, []);
         self.assertIn('id="pairController">Pair</button>', bridge_ui)
         self.assertIn('id="unpairController">Unpair</button>', bridge_ui)
         self.assertIn('class="status bad" id="controllerStatus">Unpaired</span>', bridge_ui)
-        self.assertIn("r.controller.connected?'ok':controllerPaired?'':'bad'", bridge_ui)
+        self.assertIn("PairingLifecycle.bridgeContract(remoteState,role)", bridge_ui)
+        self.assertIn("PairingLifecycle.render", bridge_ui)
+        self.assertIn("/*{{PAIRING_LIFECYCLE}}*/", bridge_ui)
+        self.assertIn("/*{{PAIRING_LIFECYCLE}}*/", learner_ui)
         self.assertIn("button.danger:not(:disabled):hover", bridge_ui)
         self.assertIn("border:1px solid var(--line);border-radius:10px", bridge_ui)
         self.assertIn("const commandsAvailable=r.actual_power==='on'&&r.target_hid_ready", bridge_ui)
         self.assertIn("button.disabled=!commandsAvailable", bridge_ui)
-        self.assertIn("$('pairTarget').disabled=paired", bridge_ui)
         self.assertNotIn("targetDeviceNameKey", bridge_ui)
-        self.assertIn("const targetDeviceName=paired?String(r.target_name||'Unnamed'):'Unpaired'", bridge_ui)
         self.assertNotIn('id="remoteName"', bridge_ui)
         self.assertNotIn("$('remoteName').textContent", bridge_ui)
-        self.assertIn("$('targetName').textContent=targetDeviceName", bridge_ui)
         self.assertIn('id="targetMetadata"', bridge_ui)
         self.assertIn('id="controllerMetadata"', bridge_ui)
         self.assertIn('.action-row button:first-child{flex:2}', bridge_ui)
@@ -447,8 +470,7 @@ assert.deepEqual(failures, []);
         self.assertIn('.relations{display:grid;gap:10px;margin-top:12px}', bridge_ui)
         self.assertIn('<header><div><div class="eyebrow" id="originalRemoteHeading">Remote</div><h1>ESP32 REMOTE</h1></div><span class="status" id="powerStatus">Starting</span></header>', bridge_ui)
         self.assertIn('</section><div class="mode-actions"><button id="learnMode">Configure</button></div>', bridge_ui)
-        self.assertIn("identityMetadata(r.target_address,r.target_transport)", bridge_ui)
-        self.assertIn("identityMetadata(r.controller.address,r.controller.transport)", bridge_ui)
+        self.assertIn("metadata:i=>identityMetadata(i.address,i.transport)", bridge_ui)
         self.assertIn(r'\"target_address\":\"%s\",\"target_transport\":\"ble_hid\"', bridge)
         self.assertIn(r'\"target_name\":\"%s\"', bridge)
         self.assertIn(r'\"address\":\"%s\",\"transport\":\"classic_hid\"', bridge)
@@ -1477,7 +1499,10 @@ assert.deepEqual(failures, []);
         self.assertNotIn("about 11 seconds", ui)
         self.assertNotIn("setTimeout(resolve,1800)", ui)
         self.assertIn("connectionMatches=addressMatches&&(control||!actualName||!identity.name||actualName.localeCompare", ui)
-        self.assertIn("paired=saved||confirmed", ui)
+        self.assertIn(
+            "relationshipContract.relationship.state!=='unpaired':saved||confirmed",
+            ui,
+        )
         self.assertIn("connected=open&&!!s.hid_pair_complete", ui)
         self.assertIn("actualAddress=String(s.hid_address||'').toUpperCase()", ui)
         self.assertIn('\\"hid_address\\"', learner)
@@ -1581,7 +1606,7 @@ assert.deepEqual(failures, []);
             ui,
         )
         self.assertIn("targetVariant:item.targetVariant", ui)
-        self.assertIn("target device\\'s Bluetooth settings", ui)
+        self.assertIn("Save and open the web remote to manage this target device.", ui)
         self.assertNotIn("different public addresses", ui)
 
         self.assertGreaterEqual(learner.count('\\"saved_controller_address\\"'), 2)

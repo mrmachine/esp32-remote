@@ -5,8 +5,13 @@
 <section class="panel"><div class="power-buttons"><button data-power="on">Power On</button><button data-power="off">Power Off</button></div><div class="activity" id="wakeStatus" role="status" aria-live="polite" hidden></div><div class="button-grid" id="remoteButtons"></div><div class="activity" id="activity" role="status" aria-live="polite">Waiting for a web button or universal remote button.</div>
 <div class="relations"><div class="relation"><div class="relation-heading"><div class="relation-identity"><div class="eyebrow">Target device</div><h3 id="targetName">Not configured</h3><div class="relation-meta" id="targetMetadata"></div></div><span class="status" id="targetRelationStatus">Unpaired</span></div><div class="action-row"><button id="pairTarget">Pair</button><button class="danger" id="unpairTarget">Unpair</button></div></div><div class="relation"><div class="relation-heading"><div class="relation-identity"><div class="eyebrow">Universal remote</div><h3 id="controllerName">Not configured</h3><div class="relation-meta" id="controllerMetadata"></div></div><span class="status bad" id="controllerStatus">Unpaired</span></div><div class="message" id="controllerMessage" hidden></div><div class="action-row"><button id="pairController">Pair</button><button class="danger" id="unpairController">Unpair</button></div></div></div><div class="message" id="pending" hidden></div></section><div class="mode-actions"><button id="learnMode">Configure</button></div>
 </main><script>
+/*{{PAIRING_LIFECYCLE}}*/
 const $=id=>document.getElementById(id),stagedTargetKey='esp32_remote.v2.staged-target',stagedControllerKey='esp32_remote.v2.staged-controller',installedTargetKey='esp32_remote.v2.installed-target',installedControllerKey='esp32_remote.v2.installed-controller',dirtyKey='esp32_remote.configuration-dirty',pairAfterInstallKey='esp32_remote.pair-after-install',journeyStepKey='esp32_remote.journey-step',xgimiCommandOrder=['mute','shortcut_1','shortcut_2','shortcut_3','shortcut_4','autofocus','manual_focus','picture','input','cursor_up','cursor_down','cursor_left','cursor_right','cursor_enter','back','settings_menu','game_menu','home','volume_down','volume_up'];let csrf='',remoteBuilt=false,lastSequence=0,lastRemoteState=null,pendingInstallStarted=false;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function title(id){return id.split(':')[0].split('_').map(x=>x?x[0].toUpperCase()+x.slice(1):x).join(' ')}function commandId(action){return action.replace(/:short$/,'').replace(/:long$/,'_long')}function status(el,state,text){el.textContent=text;el.className='status'+(state?' '+state:'')}function transportLabel(value){return value==='classic_hid'?'Classic Bluetooth':value==='ble_hid'?'Bluetooth LE':''}function identityMetadata(address,transport){return[address,transportLabel(transport)].filter(Boolean).join(' · ')}function flashAction(id){const power=id.match(/^power_(on|off)$/),b=power?document.querySelector('[data-power="'+power[1]+'"]'):document.querySelector('[data-action="'+CSS.escape(id)+'"]')||document.querySelector('[data-command="'+CSS.escape(commandId(id))+'"]');if(!b)return;b.classList.add('pressed');setTimeout(()=>b.classList.remove('pressed'),220)}
+function renderBridgePairing(remoteState,role){
+  const target=role==='target_device',prefix=target?'target':'controller';
+  return PairingLifecycle.render({name:$(prefix+'Name'),metadata:$(prefix+'Metadata'),status:$(target?'targetRelationStatus':'controllerStatus'),pair:$(target?'pairTarget':'pairController'),unpair:$(target?'unpairTarget':'unpairController'),error:target?null:$('controllerMessage')},PairingLifecycle.bridgeContract(remoteState,role),{connectedClass:'ok',disconnectedClass:'',unpairedClass:'bad',metadata:i=>identityMetadata(i.address,i.transport)});
+}
 async function send(path,values){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-Token':csrf},body:new URLSearchParams(values)});if(!r.ok)throw Error(await r.text()||'Command failed');return r.json()}function showError(e){$('activity').textContent=e.message;$('activity').className='activity message bad'}
 function buildRemote(actions,targetId){$('remoteButtons').innerHTML='';const commands=actions.map((entry,index)=>{const action=typeof entry==='string'?entry:entry.id,suppliedName=typeof entry==='string'?'':entry.name,id=commandId(action,targetId),name=suppliedName&&suppliedName!==action?suppliedName:title(id);return{action,id,name,index}}).filter(command=>command.id);if(targetId==='xgimi_titan_noir')commands.sort((a,b)=>{const ai=xgimiCommandOrder.indexOf(a.id),bi=xgimiCommandOrder.indexOf(b.id);return(ai<0?999:ai)-(bi<0?999:bi)||a.index-b.index});for(const command of commands){const b=document.createElement('button');b.textContent=command.name;b.dataset.action=command.action;b.dataset.command=command.id;b.onclick=()=>{b.classList.add('pressed');setTimeout(()=>b.classList.remove('pressed'),180);send('/api/remote',{action:b.dataset.action}).then(applyState).catch(showError)};$('remoteButtons').appendChild(b)}}
 function applyState(s){
@@ -19,27 +24,14 @@ function applyState(s){
   wake.hidden=!w.active;
   wake.textContent=w.active?'Trying to turn on the target device…':'';
   const paired=!!(r.target_paired||r.target_connected),actual=r.actual_power,desired=r.desired_power;
-  const targetDeviceName=paired?String(r.target_name||'Unnamed'):'Unpaired';
-  $('targetName').textContent=targetDeviceName;
-  $('targetMetadata').textContent=paired?identityMetadata(r.target_address,r.target_transport):'';
+  renderBridgePairing(r,'target_device');
   let power='Unpaired',powerTone='bad';
   if(paired){if(desired==='on'&&actual==='on'){power='On';powerTone='ok'}else if(desired==='on'){power='Starting';powerTone='warn'}else if(desired==='off'&&actual==='off'){power='Off';powerTone=''}else if(desired==='off'){power='Stopping';powerTone='warn'}else if(actual==='on'){power='On';powerTone='ok'}else if(actual==='off'){power='Off';powerTone=''}else{power='Connected';powerTone='ok'}}
   status($('powerStatus'),powerTone,power);
-  status($('targetRelationStatus'),r.target_connected?'ok':paired?'':'bad',r.target_connected?'Connected':paired?'Disconnected':'Unpaired');
-  $('pairTarget').disabled=paired;
-  $('unpairTarget').disabled=!paired;
   document.querySelector('[data-power="on"]').disabled=r.actual_power==='on';
   document.querySelector('[data-power="off"]').disabled=r.actual_power==='off';
-  $('controllerName').textContent=r.controller.name||'Not configured';
-  const controllerPaired=!!(r.controller.known||r.controller.connected),ctl=r.controller.connected?'Connected':controllerPaired?'Disconnected':'Unpaired';
-  $('controllerMetadata').textContent=controllerPaired?identityMetadata(r.controller.address,r.controller.transport):'';
-  status($('controllerStatus'),r.controller.connected?'ok':controllerPaired?'':'bad',ctl);
-  const msg=$('controllerMessage');
-  msg.hidden=!r.controller.error;
-  msg.textContent=r.controller.error||'';
-  msg.className='message bad';
-  $('pairController').disabled=controllerPaired||r.controller.connecting||r.controller.searching;
-  $('unpairController').disabled=!controllerPaired;
+  renderBridgePairing(r,'universal_remote');
+  $('controllerMessage').className='message bad';
   const pending=$('pending');
   pending.hidden=r.pending==='none';
   pending.textContent=r.pending==='none'?'':'Press the ESP32 confirmation button within '+r.pending_seconds+' seconds to confirm '+r.pending+'.';

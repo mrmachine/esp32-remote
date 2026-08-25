@@ -13,10 +13,20 @@ PAGES = (
     ("components/esp32_remote_config/learner_ui", "LEARNER_UI"),
     ("components/esp32_remote_web/bridge_ui", "BRIDGE_UI"),
 )
+PAIRING_LIFECYCLE_MARKER = "/*{{PAIRING_LIFECYCLE}}*/"
+PAIRING_LIFECYCLE_SOURCE = "components/pairing_lifecycle.js"
 
 
 def compress_web_ui(source: bytes) -> bytes:
     return gzip.compress(source, compresslevel=9, mtime=0)
+
+
+def render_web_ui_source(source: bytes, root: Path = ROOT) -> bytes:
+    marker = PAIRING_LIFECYCLE_MARKER.encode()
+    if marker not in source:
+        return source
+    shared = (root / PAIRING_LIFECYCLE_SOURCE).read_bytes()
+    return source.replace(marker, shared)
 
 
 def render_header(symbol: str, compressed: bytes) -> str:
@@ -43,7 +53,7 @@ def embed_web_ui(root: Path = ROOT) -> list[Path]:
     generated = []
     for relative, symbol in PAGES:
         base = root / relative
-        source = base.with_suffix(".html").read_bytes()
+        source = render_web_ui_source(base.with_suffix(".html").read_bytes(), root)
         compressed = compress_web_ui(source)
         header = base.with_suffix(".h")
         header.write_text(render_header(symbol, compressed), encoding="utf-8")
