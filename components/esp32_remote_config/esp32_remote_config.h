@@ -215,7 +215,6 @@ class ESP32RemoteConfig final : public Component,
   bool capture_export_ready_locked_() const;
   void infer_guided_release_locked_();
   void reset_capture_();
-  void clear_target_ble_bonds_for_bridge_();
   void refresh_target_device_bond_state_();
   void identify_known_profile_locked_();
   void adopt_known_wake_profile_locked_();

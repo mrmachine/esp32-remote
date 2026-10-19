@@ -756,7 +756,7 @@ assert.deepEqual(failures, []);
         state_json = source[source.index("std::string ESP32RemoteConfig::state_json_()") :]
         self.assertNotIn("esp_ble_get_bond_device_list", state_json)
         self.assertIn('\\"target_device_bonded\\"', source)
-        self.assertIn("retained the target-device bond", source)
+        self.assertNotIn("clear_target_ble_bonds_for_bridge_", source)
         self.assertNotIn("target_device_address:", yaml)
 
         runtime_codegen = (ROOT / "components/esp32_remote/__init__.py").read_text()
@@ -1061,7 +1061,7 @@ assert.deepEqual(failures, []);
         self.assertNotIn("This step is ready to review.", ui)
         self.assertIn('id="modeOverlay"', ui)
         self.assertNotIn("Returning to controls", ui)
-        self.assertIn("Are you sure? Unsaved configuration will be lost.", ui)
+        self.assertNotIn("Are you sure? Unsaved configuration will be lost.", ui)
         self.assertIn("localStorage.setItem(stagedTargetKey", ui)
         self.assertIn("localStorage.setItem(stagedControllerKey", ui)
         self.assertIn("response.ok", ui)

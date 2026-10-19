@@ -3108,44 +3108,6 @@ void ESP32RemoteConfig::reset_capture_() {
   this->schedule_scan_restart_();
 }
 
-void ESP32RemoteConfig::clear_target_ble_bonds_for_bridge_() {
-  esp_bd_addr_t preserved_controller{};
-  bool preserve_ble_controller = false;
-  {
-    std::lock_guard<std::mutex> lock(this->mutex_);
-    preserve_ble_controller = this->capture_role_ == "control" &&
-                              this->hid_transport_ == ESP_HID_TRANSPORT_BLE &&
-                              parse_address(this->pairing_address_, preserved_controller);
-  }
-
-  const int count = esp_ble_get_bond_device_num();
-  if (count <= 0)
-    return;
-  std::vector<esp_ble_bond_dev_t> devices(count);
-  int actual = count;
-  if (esp_ble_get_bond_device_list(&actual, devices.data()) != ESP_OK) {
-    ESP_LOGW(TAG, "Could not inspect BLE bonds before entering bridge mode");
-    return;
-  }
-  int removed = 0;
-  for (int index = 0; index < actual; index++) {
-    if (this->target_device_address_configured_ &&
-        std::memcmp(devices[index].bd_addr, this->target_device_address_,
-                    ESP_BD_ADDR_LEN) == 0)
-      continue;
-    if (preserve_ble_controller &&
-        std::memcmp(devices[index].bd_addr, preserved_controller, ESP_BD_ADDR_LEN) == 0)
-      continue;
-    if (esp_ble_remove_bond_device(devices[index].bd_addr) == ESP_OK)
-      removed++;
-  }
-  ESP_LOGI(TAG,
-           "Removed %d learner BLE bond(s) before bridge mode%s%s",
-           removed,
-           this->target_device_address_configured_ ? "; retained the target-device bond" : "",
-           preserve_ble_controller ? "; retained the BLE universal-remote bond" : "");
-}
-
 void ESP32RemoteConfig::refresh_target_device_bond_state_() {
   bool bonded = false;
   if (!this->target_device_address_configured_) {
@@ -4017,7 +3979,6 @@ esp_err_t ESP32RemoteConfig::handle_command_(httpd_req_t *req) {
   else if (std::strcmp(action, "mode-bridge") == 0) {
     ok = esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::BRIDGE);
     if (ok) {
-      this->clear_target_ble_bonds_for_bridge_();
       this->bluetooth_reset_at_ms_ = millis() + 1800;
     }
   }
