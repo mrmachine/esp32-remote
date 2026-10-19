@@ -20,6 +20,7 @@ class StorageRecoveryTests(unittest.TestCase):
         source = (ROOT / 'components/esp32_remote/esp32_remote.cpp').read_text()
         loader = function(source, 'void ESP32Remote::load_runtime_config_()')
         harness = r'''
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
