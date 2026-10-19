@@ -238,6 +238,7 @@ void ESP32Remote::loop() {
   // registered during this boot, rather than being torn down after use.
   if (!this->exclusive_controller_pairing_)
     target_remote::TargetRemote::loop();
+  this->service_power_on_command_queue_();
   this->service_classic_input_();
   if (this->input_active_ && millis() - this->input_started_ms_ >= 5000) {
     ESP_LOGW(TAG, "Universal-remote report had no recognised release; completing it after 5 seconds");
@@ -412,13 +413,15 @@ bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std:
     return false;
   }
   static const uint8_t magic_v4[8] = {'E', '3', '2', 'R', 'C', '0', '4', 0};
+  static const uint8_t magic_v5[8] = {'E', '3', '2', 'R', 'C', '0', '5', 0};
   RuntimeConfigReader reader(data, length);
   uint8_t supplied_magic[8];
   if (!reader.bytes(supplied_magic, sizeof(supplied_magic))) {
     error = "Unsupported runtime profile bundle";
     return false;
   }
-  if (std::memcmp(magic_v4, supplied_magic, sizeof(magic_v4)) != 0) {
+  const bool runtime_v5 = std::memcmp(magic_v5, supplied_magic, sizeof(magic_v5)) == 0;
+  if (!runtime_v5 && std::memcmp(magic_v4, supplied_magic, sizeof(magic_v4)) != 0) {
     error = "Unsupported runtime profile bundle";
     return false;
   }
@@ -450,6 +453,7 @@ bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std:
   uint32_t wake_counter_last = 0;
   uint16_t wake_dwell_ms = 1500;
   uint16_t wake_gap_ms = 500;
+  uint16_t power_on_command_delay_ms = 10000;
   this->profile_id_ = target_id;
   if (!reader.string(identity_name, 24) || !runtime_text_safe(identity_name) ||
       !reader.optional_string(identity_manufacturer, 64) ||
@@ -465,6 +469,8 @@ bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std:
       !reader.u8(wake_counter_width) || !reader.u8(wake_counter_little) ||
       !reader.u32(wake_counter_step) || !reader.u32(wake_counter_last) ||
       !reader.u16(wake_dwell_ms) || !reader.u16(wake_gap_ms) ||
+      (runtime_v5 && !reader.u16(power_on_command_delay_ms)) ||
+      power_on_command_delay_ms > 60000 ||
       (wake_strategy != 1 && wake_strategy != 2) || wake_template.empty() ||
       (wake_strategy == 2 &&
        (wake_counter_width == 0 || wake_counter_width > 4 ||
@@ -480,6 +486,10 @@ bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std:
   }
   if (this->playing_ != nullptr)
     this->release_program_();
+  {
+    std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
+    this->clear_power_on_command_queue_();
+  }
   if (this->classic_input_device_ != nullptr)
     esp_hidh_dev_close(this->classic_input_device_);
   this->classic_input_connected_ = false;
@@ -604,6 +614,7 @@ bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std:
                                wake_counter_width, wake_counter_little != 0,
                                wake_counter_step, wake_counter_last,
                                wake_dwell_ms, wake_gap_ms);
+  this->set_power_on_command_delay_ms(power_on_command_delay_ms);
   this->restore_pairing_advertisement_();
   ESP_LOGI(TAG,
            "Applied target reports, wake programme and PnP %04X:%04X:%04X for '%s'; retained native ESP32 REMOTE address and name",
@@ -1587,29 +1598,131 @@ bool ESP32Remote::report_ready_(const ActionEvent &event) const {
 }
 
 bool ESP32Remote::play_action(const std::string &action_id, const char *source) {
+  std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
   ActionProgram *action = this->find_action_(action_id);
   if (action == nullptr) {
     ESP_LOGW(TAG, "Unknown action variant: %s", action_id.c_str());
     return false;
   }
+  if (this->power_on_command_queue_active_ || this->power_on_command_queue_draining_) {
+    static constexpr size_t MAX_QUEUED_ACTIONS = 32;
+    if (this->queued_actions_.size() >= MAX_QUEUED_ACTIONS) {
+      ESP_LOGW(TAG, "Action %s ignored: the Power On command queue is full", action_id.c_str());
+      return false;
+    }
+    this->queued_actions_.push_back(
+        {action_id, source == nullptr ? "unknown" : source});
+    ESP_LOGI(TAG, "Queued action %s until the target has finished powering on", action_id.c_str());
+    return true;
+  }
+  return this->start_action_(action, source);
+}
+
+bool ESP32Remote::start_action_(ActionProgram *action, const char *source) {
   if (action->events.empty() || !this->report_ready_(action->events.front())) {
-    ESP_LOGW(TAG, "Action %s ignored: the active HID report is unavailable", action_id.c_str());
+    ESP_LOGW(TAG, "Action %s ignored: the active HID report is unavailable", action->id.c_str());
     return false;
   }
   if (this->playing_ != nullptr) {
-    ESP_LOGW(TAG, "Action %s ignored while %s is still playing", action_id.c_str(),
+    ESP_LOGW(TAG, "Action %s ignored while %s is still playing", action->id.c_str(),
              this->playing_->id.c_str());
     return false;
   }
   this->playing_ = action;
   this->next_event_ = 0;
   this->action_started_ms_ = millis();
-  this->last_action_id_ = action_id;
+  this->last_action_id_ = action->id;
   this->last_action_source_ = source == nullptr ? "unknown" : source;
   this->last_action_sequence_++;
-  ESP_LOGI(TAG, "Playing action %s for %u ms", action_id.c_str(),
+  ESP_LOGI(TAG, "Playing action %s for %u ms", action->id.c_str(),
            static_cast<unsigned>(action->replay_duration_ms));
   return true;
+}
+
+void ESP32Remote::request_power_on() {
+  std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
+  const bool starts_new_window = !this->desired_power_known() || !this->desired_power_state();
+  if (starts_new_window)
+    this->start_power_on_command_queue_();
+  target_remote::TargetRemote::request_power_on();
+}
+
+void ESP32Remote::request_immediate_power_off() {
+  std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
+  this->clear_power_on_command_queue_();
+  target_remote::TargetRemote::request_immediate_power_off();
+}
+
+void ESP32Remote::start_power_on_command_queue_() {
+  this->queued_actions_.clear();
+  this->power_on_command_queue_active_ = true;
+  this->power_on_command_queue_draining_ = false;
+  // Only a transmitted shutdown must complete before startup can resume.
+  this->power_on_command_queue_wait_for_off_ =
+      this->power_command_ == PowerCommand::POWER_OFF && this->power_command_sent_ &&
+      (!this->actual_power_known() || this->actual_power_state());
+  this->power_on_command_queue_actual_on_ = false;
+  this->power_on_command_queue_release_at_ms_ = 0;
+  ESP_LOGI(TAG, "Started Power On command queue with %u ms post-connection delay",
+           static_cast<unsigned>(this->power_on_command_delay_ms_));
+}
+
+void ESP32Remote::clear_power_on_command_queue_() {
+  if (this->power_on_command_queue_active_ || !this->queued_actions_.empty())
+    ESP_LOGI(TAG, "Cleared Power On command queue");
+  this->power_on_command_queue_active_ = false;
+  this->power_on_command_queue_draining_ = false;
+  this->power_on_command_queue_wait_for_off_ = false;
+  this->power_on_command_queue_actual_on_ = false;
+  this->power_on_command_queue_release_at_ms_ = 0;
+  this->queued_actions_.clear();
+}
+
+void ESP32Remote::service_power_on_command_queue_() {
+  std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
+  if ((this->power_on_command_queue_active_ || this->power_on_command_queue_draining_) &&
+      (!this->desired_power_known() || !this->desired_power_state())) {
+    this->clear_power_on_command_queue_();
+    return;
+  }
+  if (this->power_on_command_queue_active_) {
+    const bool actual_on = this->actual_power_known() && this->actual_power_state();
+    if (this->power_on_command_queue_wait_for_off_) {
+      if (!this->actual_power_known() || actual_on)
+        return;
+      this->power_on_command_queue_wait_for_off_ = false;
+    }
+    if (!actual_on) {
+      this->power_on_command_queue_actual_on_ = false;
+      this->power_on_command_queue_release_at_ms_ = 0;
+      return;
+    }
+    if (!this->power_on_command_queue_actual_on_) {
+      this->power_on_command_queue_actual_on_ = true;
+      this->power_on_command_queue_release_at_ms_ = millis() + this->power_on_command_delay_ms_;
+      ESP_LOGI(TAG, "Target connected; queued actions will run after %u ms",
+               static_cast<unsigned>(this->power_on_command_delay_ms_));
+    }
+    if (static_cast<int32_t>(millis() - this->power_on_command_queue_release_at_ms_) < 0)
+      return;
+    this->power_on_command_queue_active_ = false;
+    this->power_on_command_queue_draining_ = !this->queued_actions_.empty();
+  }
+
+  if (this->playing_ != nullptr)
+    return;
+  if (this->queued_actions_.empty()) {
+    this->power_on_command_queue_draining_ = false;
+    return;
+  }
+  const QueuedAction &queued = this->queued_actions_.front();
+  ActionProgram *action = this->find_action_(queued.action_id);
+  if (action == nullptr) {
+    this->queued_actions_.erase(this->queued_actions_.begin());
+    return;
+  }
+  if (this->start_action_(action, queued.source.c_str()))
+    this->queued_actions_.erase(this->queued_actions_.begin());
 }
 
 void ESP32Remote::send_event_(const ActionEvent &event) {

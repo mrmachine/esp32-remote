@@ -24,6 +24,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(validated["identity"]["pnp_id"]["product_id"], 0x3843)
         self.assertEqual(validated["wake"]["target_address_binding"]["offset"], 1)
         self.assertEqual(validated["pairing"]["automatic_admission"], "unresolved")
+        self.assertEqual(validated["power"]["command_queue_after_on_ms"], 10000)
         self.assertEqual(
             validated["pairing"]["general_advertisement"],
             "0201050303121809FF0D00383802000001",
@@ -43,6 +44,17 @@ class ProfileTests(unittest.TestCase):
         invalid["actions"].append(copy.deepcopy(invalid["actions"][0]))
         with self.assertRaisesRegex(ProfileError, "duplicate action"):
             validate_profile(invalid)
+
+    def test_power_on_command_queue_delay_is_bounded(self):
+        for value in (-1, 60_001, True):
+            invalid = copy.deepcopy(self.profile)
+            invalid["power"]["command_queue_after_on_ms"] = value
+            with self.assertRaisesRegex(ProfileError, "command_queue_after_on_ms"):
+                validate_profile(invalid)
+
+        compatible = copy.deepcopy(self.profile)
+        compatible["power"].pop("command_queue_after_on_ms")
+        self.assertEqual(validate_profile(compatible)["id"], "xgimi_titan_noir")
 
     def test_action_order_must_match_actions(self):
         invalid = copy.deepcopy(self.profile)
@@ -140,6 +152,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(result["identity"]["pnp_id"]["product_id"], 0x3843)
         self.assertEqual(result["identity"]["manufacturer"], "Example manufacturer")
         self.assertEqual(result["identity"]["firmware_revision"], "1.2.3")
+        self.assertEqual(result["power"]["command_queue_after_on_ms"], 10000)
         self.assertNotIn("serial_number", result["identity"])
 
         capture["capture_role"] = "control"

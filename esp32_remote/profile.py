@@ -204,6 +204,11 @@ def validate_profile(profile: dict) -> dict:
         power = profile.get("power")
         _require(isinstance(power, dict), "$.power", "required")
         _require(power.get("observation") in {"connection", "advertisement", "unknown"}, "$.power.observation", "unsupported")
+        delay = power.get("command_queue_after_on_ms", 10000)
+        _require(
+            isinstance(delay, int) and not isinstance(delay, bool) and 0 <= delay <= 60_000,
+            "$.power.command_queue_after_on_ms", "must be 0-60000",
+        )
     return profile
 
 
@@ -398,7 +403,11 @@ def _capture_to_public_profile(capture: dict) -> dict:
         "provenance": {"source": "private learner capture", "hardware_validated": False},
     }
     if profile_kind == "target":
-        result["power"] = {"observation": "unknown", "unknown_policy": "explicit_only"}
+        result["power"] = {
+            "observation": "unknown",
+            "command_queue_after_on_ms": 10000,
+            "unknown_policy": "explicit_only",
+        }
     else:
         mapping_target = capture.get("mapping_target", {})
         target_id = str(mapping_target.get("id") or "")

@@ -47,6 +47,9 @@ def _profile_path(value):
         raise cv.Invalid("profile must be an esp32-remote target profile with schema_version 1")
     if profile.get("transport") != "ble_hid":
         raise cv.Invalid("the current runtime supports BLE HID target profiles only")
+    delay = profile.get("power", {}).get("command_queue_after_on_ms", 10000)
+    if isinstance(delay, bool) or not isinstance(delay, int) or not 0 <= delay <= 60_000:
+        raise cv.Invalid("profile power.command_queue_after_on_ms must be 0-60000")
     return value
 
 
@@ -114,6 +117,11 @@ async def to_code(config):
         cg.add(var.set_pairing_peer_address(*octets))
     profile_path = Path(CORE.relative_config_path(config[CONF_PROFILE]))
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    cg.add(
+        var.set_power_on_command_delay_ms(
+            profile.get("power", {}).get("command_queue_after_on_ms", 10000)
+        )
+    )
     wake_token = config[CONF_WAKE_TOKEN]
     if not wake_token:
         wake_template = bytes.fromhex(profile.get("wake", {}).get("template", ""))

@@ -47,6 +47,11 @@ struct InputBinding {
   std::string target_action;
 };
 
+struct QueuedAction {
+  std::string action_id;
+  std::string source;
+};
+
 class ESP32Remote final : public target_remote::TargetRemote {
  public:
   void set_profile_id(const std::string &profile_id) { this->profile_id_ = profile_id; }
@@ -82,6 +87,12 @@ class ESP32Remote final : public target_remote::TargetRemote {
   void gatts_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if,
                            esp_ble_gatts_cb_param_t *param);
   bool play_action(const std::string &action_id, const char *source = "automation");
+  void request_power_on();
+  void request_immediate_power_off();
+  void set_power_on_command_delay_ms(uint32_t delay_ms) {
+    std::lock_guard<std::mutex> lock(this->power_queue_mutex_);
+    this->power_on_command_delay_ms_ = delay_ms;
+  }
   bool is_action_playing() const { return this->playing_ != nullptr; }
   bool install_runtime_config(const uint8_t *data, size_t length, std::string &error);
   bool has_uploaded_config() const { return this->uploaded_config_active_; }
@@ -164,6 +175,11 @@ class ESP32Remote final : public target_remote::TargetRemote {
   void enqueue_input_action_(const std::string &action);
   std::string take_input_action_();
   void dispatch_input_release_();
+  bool start_action_(ActionProgram *action, const char *source);
+  // Queue helpers require power_queue_mutex_; public entry points hold it.
+  void start_power_on_command_queue_();
+  void clear_power_on_command_queue_();
+  void service_power_on_command_queue_();
   bool apply_runtime_config_(const uint8_t *data, size_t length, std::string &error, bool persist);
   void load_runtime_config_();
   static void hidh_callback_(void *arg, esp_event_base_t base, int32_t id,
@@ -243,6 +259,15 @@ class ESP32Remote final : public target_remote::TargetRemote {
   size_t pending_input_head_{0};
   size_t pending_input_count_{0};
   std::mutex input_mutex_{};
+  // HTTP requests and the main loop share the startup queue.
+  std::mutex power_queue_mutex_{};
+  uint32_t power_on_command_delay_ms_{10000};
+  bool power_on_command_queue_active_{false};
+  bool power_on_command_queue_draining_{false};
+  bool power_on_command_queue_wait_for_off_{false};
+  bool power_on_command_queue_actual_on_{false};
+  uint32_t power_on_command_queue_release_at_ms_{0};
+  std::vector<QueuedAction> queued_actions_{};
   bool uploaded_config_active_{false};
   bool learner_mode_{false};
   std::string last_action_id_{};

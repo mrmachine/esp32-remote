@@ -85,6 +85,7 @@
     "observation": "connection",
     "off_debounce_ms": 500,
     "off_settle_ms": 15000,
+    "command_queue_after_on_ms": 10000,
     "off_action": "power_off",
     "on_strategy": "wake",
     "unknown_policy": "explicit_only"
