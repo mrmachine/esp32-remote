@@ -2512,6 +2512,10 @@ bool ESP32RemoteConfig::reset_configuration_() {
     if (result != ESP_OK)
       return false;
   }
+  // An explicit reset removes the installed runtime, so setup must remain
+  // available rather than inheriting the one-shot Configure return mode.
+  if (!esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::LEARNER))
+    return false;
   this->reset_capture_();
   this->bluetooth_reset_at_ms_ = millis() + 1800;
   return true;

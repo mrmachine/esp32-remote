@@ -14,6 +14,7 @@ class StorageRecoveryTests(unittest.TestCase):
         self.assertIn('{CONTROLLER_NVS_NAMESPACE, "esp32rc"}', reset)
         self.assertIn('nvs_open(name, NVS_READWRITE', reset)
         self.assertIn('nvs_erase_key(handle, "runtime_cfg")', reset)
+        self.assertIn('esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::LEARNER)', reset)
 
     def test_legacy_runtime_migrates_without_overwriting_current_config(self):
         source = (ROOT / 'components/esp32_remote/esp32_remote.cpp').read_text()

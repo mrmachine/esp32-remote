@@ -307,6 +307,7 @@ esp_err_t ESP32RemoteWeb::handle_remote_(httpd_req_t *req) {
       ok = this->remote_->request_controller_bond_deletion_confirmation();
   } else if (httpd_query_key_value(body, "mode", value, sizeof(value)) == ESP_OK &&
              std::strcmp(value, "learner") == 0) {
+    ESP_LOGI(TAG, "Configure requested through the web mode action");
     ok = esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::LEARNER);
     if (ok)
       this->restart_at_ms_ = millis() + 800;

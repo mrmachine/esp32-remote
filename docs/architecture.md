@@ -92,3 +92,21 @@ common runtime small and makes unsupported behaviour visible.
 
 See [`pairing-lifecycle.md`](pairing-lifecycle.md) for the accepted Pair and
 Unpair behaviour shared by both web modes.
+
+## Boot mode recovery
+
+For an installed runtime configuration, Web Remote is the normal boot mode.
+An explicit Configure request applies to one boot. The firmware stores the
+return to Web Remote before starting the Configure session, so a later reset
+or power interruption restores normal remote operation. The selected mode is
+cached for the whole boot so all Bluetooth components use the same personality.
+If the return mode cannot be stored, the firmware keeps Web Remote active.
+
+A missing or invalid mode setting also selects Web Remote when an installed
+runtime bundle is present. Bundle presence is a bounded size probe; the runtime
+loader still validates the complete bundle before applying it. Current and
+legacy storage namespaces follow the runtime loader's precedence.
+First-time setup and an explicit configuration reset retain Configure mode.
+These safeguards do not prevent an unexpected initial Configure request.
+Mode reads and changes are logged to distinguish explicit requests from
+storage fallback.
