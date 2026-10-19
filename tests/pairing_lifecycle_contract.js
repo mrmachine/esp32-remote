@@ -209,3 +209,20 @@ for (const state of ['connected', 'disconnected', 'unpaired']) {
   const result = rendered({relationship: {state, peer: {address: state === 'unpaired' ? '' : '11:22'}}});
   assert.equal(result.elements.name.textContent, state === 'unpaired' ? 'Not configured' : 'Unnamed');
 }
+
+// An existing bond reconnects without entering pairing or blocking Unpair.
+const reconnecting = rendered(bridgePairingContract({controller: {
+  name: 'Harmony Keyboard', known: true, connecting: true,
+}}, 'universal_remote'));
+assert.equal(reconnecting.state.status, 'Connecting');
+assert.equal(reconnecting.elements.unpair.disabled, false);
+assert.equal(reconnecting.elements.pair.textContent, 'Connecting…');
+const connectionFailure = rendered(bridgePairingContract({controller: {
+  known: true, error: 'Connection unavailable',
+}}, 'universal_remote'));
+assert.equal(connectionFailure.state.status, 'Connection failed');
+const recoveredConnection = rendered(bridgePairingContract({controller: {
+  known: true, connected: true, error: 'Old connection error',
+}}, 'universal_remote'));
+assert.equal(recoveredConnection.state.status, 'Connected');
+assert.equal(recoveredConnection.elements.error.hidden, true);

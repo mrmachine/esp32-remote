@@ -4,6 +4,8 @@
 const STEADY=new Set(['connected','disconnected','unpaired']);
 const OPERATIONS={
   searching:'Searching',
+  connecting:'Connecting',
+  connection_failed:'Connection failed',
   pairing:'Pairing',
   unpairing:'Unpairing',
   pairing_failed:'Pairing failed',
@@ -36,8 +38,8 @@ function bridgeContract(remoteState={},role){
     const paired=!!(remoteState.target_paired||remoteState.target_connected),pending=remoteState.pending||'none';
     return{relationship:{state:remoteState.target_connected?'connected':paired?'disconnected':'unpaired',peer:paired?{name:remoteState.target_name,address:remoteState.target_address,transport:remoteState.target_transport}:{}},operation:{state:pending==='delete_bonds'?'unpairing':pending==='pairing'?'pairing':''},selectedPeer:null,pairAvailable:!paired&&pending==='none'};
   }
-  const universalRemote=remoteState.controller||{},paired=!!(universalRemote.known||universalRemote.connected||universalRemote.address),operation=universalRemote.error?'pairing_failed':universalRemote.connecting?'pairing':universalRemote.searching?'searching':'';
-  return{relationship:{state:universalRemote.connected?'connected':paired?'disconnected':'unpaired',peer:paired?{name:universalRemote.name,address:universalRemote.address,transport:universalRemote.transport}:{}},operation:{state:operation,error:universalRemote.error||''},selectedPeer:null,pairAvailable:!paired&&operation!=='searching'&&operation!=='pairing'&&operation!=='unpairing'};
+  const universalRemote=remoteState.controller||{},paired=!!(universalRemote.known||universalRemote.connected||universalRemote.address),operation=universalRemote.connected?'':universalRemote.error?(paired?'connection_failed':'pairing_failed'):universalRemote.connecting?(paired?'connecting':'pairing'):universalRemote.searching?'searching':'';
+  return{relationship:{state:universalRemote.connected?'connected':paired?'disconnected':'unpaired',peer:paired?{name:universalRemote.name,address:universalRemote.address,transport:universalRemote.transport}:{}},operation:{state:operation,error:universalRemote.connected?'':universalRemote.error||''},selectedPeer:null,pairAvailable:!paired&&operation!=='searching'&&operation!=='pairing'&&operation!=='unpairing'};
 }
 
 function configureContract(configureState={},role,selectedPeer=null){
@@ -79,7 +81,7 @@ function render(elements,contract,options={}){
     elements.status.setAttribute('aria-live','polite');
     elements.status.setAttribute('aria-atomic','true');
   }
-  if(elements.pair){elements.pair.hidden=false;elements.pair.disabled=!state.pairEnabled;elements.pair.textContent=state.operation==='pairing'?'Pairing…':'Pair';}
+  if(elements.pair){elements.pair.hidden=false;elements.pair.disabled=!state.pairEnabled;elements.pair.textContent=state.operation==='pairing'?'Pairing…':state.operation==='connecting'?'Connecting…':'Pair';}
   if(elements.unpair){elements.unpair.hidden=false;elements.unpair.disabled=!state.unpairEnabled;elements.unpair.textContent=state.operation==='unpairing'?'Unpairing…':'Unpair';}
   if(elements.error){elements.error.hidden=!state.error;elements.error.textContent=state.error;}
   return state;

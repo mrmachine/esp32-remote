@@ -171,6 +171,7 @@ class ESP32Remote final : public target_remote::TargetRemote {
   void service_classic_input_();
   bool classic_input_address_is_bonded_(const uint8_t *address) const;
   void initialise_hidh_();
+  void handle_classic_input_open_failure_(esp_hidh_event_data_t *param);
   void handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data_t *param);
   bool input_data_matches_(uint8_t report_id, const std::vector<uint8_t> &expected,
                            const std::vector<uint8_t> &actual) const;

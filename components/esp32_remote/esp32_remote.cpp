@@ -1039,14 +1039,20 @@ void ESP32Remote::service_classic_input_() {
     this->classic_input_audio_safe_after_ms_ = millis() + 5000;
     {
       std::lock_guard<std::mutex> lock(this->classic_input_status_mutex_);
-      this->classic_input_error_ =
-          "The HID connection timed out. Put the universal remote back into pairing mode and retry.";
+      const bool saved_reconnect = !this->exclusive_controller_pairing_ &&
+          this->classic_input_bda_known_ && this->classic_input_descriptor_seeded_ &&
+          this->classic_input_address_is_bonded_(this->classic_input_bda_);
+      if (!saved_reconnect)
+        this->classic_input_error_ =
+            "The HID connection timed out. Put the universal remote back into pairing mode and retry.";
       this->classic_input_pairing_code_.clear();
     }
     if (timed_out_device != nullptr)
       esp_hidh_dev_close(timed_out_device);
     return;
   }
+  // Let the bonded universal remote initiate reconnects. An outgoing open
+  // here can collide with its incoming HID control channel and lose startup.
   if (!this->classic_input_discovery_requested_)
     return;
   if (static_cast<int32_t>(millis() - this->classic_input_discovery_until_ms_.load()) >= 0) {
@@ -1397,6 +1403,53 @@ void ESP32Remote::bt_gap_event_handler(esp_bt_gap_cb_event_t event,
   ESP_LOGI(TAG, "Found Classic HID universal remote '%s'; opening immediately", name.c_str());
 }
 
+void ESP32Remote::handle_classic_input_open_failure_(esp_hidh_event_data_t *param) {
+  if (this->classic_input_device_ == param->open.dev)
+    this->classic_input_device_ = nullptr;
+  int raw_hidh_status = -1;
+  if (param->open.dev != nullptr) {
+    esp_hidh_dev_lock(param->open.dev);
+    raw_hidh_status = param->open.dev->status;
+    esp_hidh_dev_unlock(param->open.dev);
+  }
+  this->classic_input_discovery_requested_ = false;
+  const bool saved_reconnect = !this->exclusive_controller_pairing_ &&
+      this->classic_input_bda_known_ && this->classic_input_descriptor_seeded_ &&
+      this->classic_input_address_is_bonded_(this->classic_input_bda_);
+  if (saved_reconnect) {
+    {
+      std::lock_guard<std::mutex> lock(this->classic_input_status_mutex_);
+      this->classic_input_error_.clear();
+      this->classic_input_pairing_code_.clear();
+    }
+    ESP_LOGW(TAG, "Saved universal-remote reconnect failed: %s; waiting for the remote",
+             classic_hidh_status_name(raw_hidh_status));
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(this->classic_input_status_mutex_);
+    if (param->open.status == ESP_ERR_NO_MEM) {
+      this->classic_input_error_ =
+          "The ESP32 ran out of Bluetooth memory while connecting the universal remote.";
+    } else {
+      char message[224];
+      std::snprintf(
+          message, sizeof(message),
+          "HID connection failed: %s (raw %d; public %s, 0x%08X). Put the universal remote back into pairing mode and retry.",
+          classic_hidh_status_name(raw_hidh_status), raw_hidh_status,
+          esp_err_to_name(param->open.status), static_cast<unsigned>(param->open.status));
+      this->classic_input_error_ = message;
+    }
+    this->classic_input_pairing_code_.clear();
+  }
+  ESP_LOGW(TAG, "Classic HID universal remote open failed: %s",
+           esp_err_to_name(param->open.status));
+  ESP_LOGW(TAG, "Universal-remote failure heap: %u bytes free, %u-byte largest block",
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+  return;
+}
+
 void ESP32Remote::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data_t *param) {
   if (event == ESP_HIDH_OPEN_EVENT) {
     this->classic_input_connecting_ = false;
@@ -1404,36 +1457,7 @@ void ESP32Remote::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data
     this->classic_input_audio_safe_after_ms_ = millis() + 5000;
     if (param->open.status != ESP_OK || param->open.dev == nullptr ||
         esp_hidh_dev_transport_get(param->open.dev) != ESP_HID_TRANSPORT_BT) {
-      if (this->classic_input_device_ == param->open.dev)
-        this->classic_input_device_ = nullptr;
-      int raw_hidh_status = -1;
-      if (param->open.dev != nullptr) {
-        esp_hidh_dev_lock(param->open.dev);
-        raw_hidh_status = param->open.dev->status;
-        esp_hidh_dev_unlock(param->open.dev);
-      }
-      this->classic_input_discovery_requested_ = false;
-      {
-        std::lock_guard<std::mutex> lock(this->classic_input_status_mutex_);
-        if (param->open.status == ESP_ERR_NO_MEM) {
-          this->classic_input_error_ =
-              "The ESP32 ran out of Bluetooth memory while connecting the universal remote.";
-        } else {
-          char message[224];
-          std::snprintf(
-              message, sizeof(message),
-              "HID connection failed: %s (raw %d; public %s, 0x%08X). Put the universal remote back into pairing mode and retry.",
-              classic_hidh_status_name(raw_hidh_status), raw_hidh_status,
-              esp_err_to_name(param->open.status), static_cast<unsigned>(param->open.status));
-          this->classic_input_error_ = message;
-        }
-        this->classic_input_pairing_code_.clear();
-      }
-      ESP_LOGW(TAG, "Classic HID universal remote open failed: %s",
-               esp_err_to_name(param->open.status));
-      ESP_LOGW(TAG, "Universal-remote failure heap: %u bytes free, %u-byte largest block",
-               static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
-               static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+      this->handle_classic_input_open_failure_(param);
       return;
     }
     this->classic_input_device_ = param->open.dev;
