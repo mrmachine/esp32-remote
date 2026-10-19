@@ -247,11 +247,7 @@ void ESP32Remote::loop() {
       static_cast<int32_t>(millis() - this->controller_pairing_reboot_at_ms_) >= 0)
     esp_restart();
   {
-    std::string pending;
-    {
-      std::lock_guard<std::mutex> lock(this->input_mutex_);
-      pending.swap(this->pending_input_action_);
-    }
+    const std::string pending = this->take_input_action_();
     if (pending == "@power_on") {
       this->request_power_on();
       this->last_action_id_ = "power_on";
@@ -1504,6 +1500,30 @@ void ESP32Remote::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data
   }
 }
 
+void ESP32Remote::enqueue_input_action_(const std::string &action) {
+  std::lock_guard<std::mutex> lock(this->input_mutex_);
+  if (this->pending_input_count_ == this->pending_input_actions_.size()) {
+    ESP_LOGW(TAG, "Universal-remote command queue is full; ignoring %s", action.c_str());
+    return;
+  }
+  const size_t slot = (this->pending_input_head_ + this->pending_input_count_) %
+                      this->pending_input_actions_.size();
+  this->pending_input_actions_[slot] = action;
+  this->pending_input_count_++;
+}
+
+std::string ESP32Remote::take_input_action_() {
+  std::lock_guard<std::mutex> lock(this->input_mutex_);
+  if (this->pending_input_count_ == 0)
+    return {};
+  std::string action;
+  action.swap(this->pending_input_actions_[this->pending_input_head_]);
+  this->pending_input_head_ = (this->pending_input_head_ + 1) %
+                              this->pending_input_actions_.size();
+  this->pending_input_count_--;
+  return action;
+}
+
 void ESP32Remote::dispatch_input_release_() {
   const uint32_t held_ms = millis() - this->input_started_ms_;
   const bool wants_long = held_ms >= 700;
@@ -1532,8 +1552,7 @@ void ESP32Remote::dispatch_input_release_() {
     }
   }
   if (selected != nullptr) {
-    std::lock_guard<std::mutex> lock(this->input_mutex_);
-    this->pending_input_action_ = selected->target_action;
+    this->enqueue_input_action_(selected->target_action);
     ESP_LOGI(TAG, "Mapped %s:%s to %s", selected->action.c_str(),
              selected->variant.c_str(), selected->target_action.c_str());
     if (matching_bindings > 1)

@@ -6,6 +6,7 @@
 #include <esp_gap_bt_api.h>
 #include <esp_hidh.h>
 #include <nvs.h>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -160,6 +161,8 @@ class ESP32Remote final : public target_remote::TargetRemote {
   bool classic_input_address_is_bonded_(const uint8_t *address) const;
   void initialise_hidh_();
   void handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data_t *param);
+  void enqueue_input_action_(const std::string &action);
+  std::string take_input_action_();
   void dispatch_input_release_();
   bool apply_runtime_config_(const uint8_t *data, size_t length, std::string &error, bool persist);
   void load_runtime_config_();
@@ -236,7 +239,9 @@ class ESP32Remote final : public target_remote::TargetRemote {
   uint32_t input_started_ms_{0};
   std::vector<uint8_t> input_first_data_{};
   std::vector<uint8_t> input_last_data_{};
-  std::string pending_input_action_{};
+  std::array<std::string, 8> pending_input_actions_{};
+  size_t pending_input_head_{0};
+  size_t pending_input_count_{0};
   std::mutex input_mutex_{};
   bool uploaded_config_active_{false};
   bool learner_mode_{false};
