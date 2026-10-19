@@ -230,6 +230,7 @@ class ESP32RemoteConfig final : public Component,
   void observe_input_(uint16_t report_id, uint8_t map_index, esp_hid_usage_t usage,
                       const uint8_t *data, size_t length);
   void write_input_observations_(std::ostream &out) const;
+  std::string pairing_state_json_(bool target_bonded) const;
   std::string state_json_();
   std::string guided_state_json_(bool include_devices = false,
                                  bool include_advertisements = false);

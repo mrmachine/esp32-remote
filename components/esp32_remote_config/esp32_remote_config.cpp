@@ -1,6 +1,8 @@
 #include "esp32_remote_config.h"
 #include "learner_ui.h"
+#include "esphome/components/esp32_ble/esp32_remote_pairing.h"
 #include "esphome/components/esp32_ble/esp32_remote_mode.h"
+#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include "esphome/components/esp32_ble/esp32_remote_identity.h"
 
 #include "esphome/core/hal.h"
@@ -10,7 +12,6 @@
 #include <esp_hidh_bluedroid.h>
 #include <esp_hidh_api.h>
 #include <esp_hidh_gattc.h>
-#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include <esp_private/esp_hidh_private.h>
 #include <esp_gap_ble_api.h>
 #include <esp_heap_caps.h>
@@ -3189,6 +3190,27 @@ void ESP32RemoteConfig::write_input_observations_(std::ostream &out) const {
   out << ']';
 }
 
+std::string ESP32RemoteConfig::pairing_state_json_(bool target_bonded) const {
+  const esp32_remote_pairing::Peer target{target_bonded, false, "",
+      this->target_device_address_configured_ ? address_string(this->target_device_address_) : "", "ble_hid"};
+  const bool control = this->capture_role_ == "control";
+  const bool matches = control && !this->pairing_address_.empty() &&
+      (this->persisted_controller_address_.empty() ||
+       this->pairing_address_ == this->persisted_controller_address_);
+  const esp32_remote_pairing::Peer universal{
+      !this->persisted_controller_address_.empty() || (matches && this->hid_pair_complete_),
+      matches && this->hid_connected_,
+      matches ? this->hid_name_ : this->persisted_controller_name_,
+      matches ? this->pairing_address_ : this->persisted_controller_address_,
+      transport_name(matches ? (this->hid_connected_ ? this->hid_transport_ : this->pairing_transport_)
+                            : this->persisted_controller_transport_)};
+  auto operation = esp32_remote_pairing::input_operation(
+      control ? "universal_remote" : "original_remote", control ? universal : esp32_remote_pairing::Peer{},
+      this->hid_pairing_, this->pair_forget_pending_,
+      this->classic_refresh_state_ != ClassicRefreshState::IDLE, this->pair_error_);
+  return esp32_remote_pairing::json(target, universal, operation, json_escape);
+}
+
 std::string ESP32RemoteConfig::state_json_() {
   const bool target_device_bonded = this->target_device_bonded_.load();
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -3272,6 +3294,7 @@ std::string ESP32RemoteConfig::state_json_() {
       << ",\"hid_report_error\":\"" << json_escape(this->hid_report_error_) << "\""
       << ",\"hid_input_count\":" << this->hid_input_count_
       << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_;
+  out << "," << this->pairing_state_json_(target_device_bonded);
   this->write_input_observations_(out);
   out << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
       << ",\"pair_forget_pending\":"
@@ -3514,6 +3537,7 @@ std::string ESP32RemoteConfig::guided_state_json_(bool include_devices,
       << ",\"hid_report_error\":\"" << json_escape(this->hid_report_error_) << "\""
       << ",\"hid_input_count\":" << this->hid_input_count_
       << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_;
+  out << "," << this->pairing_state_json_(target_device_bonded);
   this->write_input_observations_(out);
   out << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
       << ",\"pair_forget_pending\":"

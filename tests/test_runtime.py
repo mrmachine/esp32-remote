@@ -202,7 +202,11 @@ updatePairRecovery({
   hid_connected: true,
   hid_name: 'Remote3',
   hid_address: 'AA:BB:CC:DD:EE:FF',
-  hid_transport: 'ble_hid'
+  hid_transport: 'ble_hid',
+  relationships: {universal_remote: {state:'connected',
+    peer:{name:'Remote3',address:'AA:BB:CC:DD:EE:FF',transport:'ble_hid'},
+    pair_available:false}},
+  pairing_operation: {}
 });
 
 const failures = [];

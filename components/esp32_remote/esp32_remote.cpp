@@ -1,5 +1,6 @@
 #include "esp32_remote.h"
 #include "esphome/components/esp32_ble/esp32_remote_mode.h"
+#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include "esphome/components/esp32_ble/esp32_remote_input.h"
 
 #include "esphome/core/log.h"
@@ -7,7 +8,6 @@
 #include <esp_hidh_bluedroid.h>
 #include <esp_hidh_api.h>
 #include <esp_hidh_gattc.h>
-#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include <esp_heap_caps.h>
 #include <esp_private/esp_hidh_private.h>
 #include <esp_system.h>
@@ -665,6 +665,10 @@ std::vector<std::string> ESP32Remote::action_names() const {
 }
 
 bool ESP32Remote::request_pairing_confirmation() {
+  if (this->pending_operation_ != PendingOperation::NONE)
+    return this->pending_operation_ == PendingOperation::PAIRING;
+  if (this->classic_input_connecting_ && !this->classic_input_known())
+    return false;
   this->pending_operation_ = PendingOperation::PAIRING;
   this->pending_until_ms_ = millis() + 30000;
   ESP_LOGW(TAG, "Pairing requested; press the ESP32 confirmation button within 30 seconds to confirm");
@@ -672,6 +676,10 @@ bool ESP32Remote::request_pairing_confirmation() {
 }
 
 bool ESP32Remote::request_bond_deletion_confirmation() {
+  if (this->pending_operation_ != PendingOperation::NONE)
+    return this->pending_operation_ == PendingOperation::DELETE_BONDS;
+  if (this->classic_input_connecting_ && !this->classic_input_known())
+    return false;
   this->pending_operation_ = PendingOperation::DELETE_BONDS;
   this->pending_until_ms_ = millis() + 30000;
   ESP_LOGW(TAG, "Bond deletion requested; press the ESP32 confirmation button within 30 seconds to confirm");
@@ -679,6 +687,10 @@ bool ESP32Remote::request_bond_deletion_confirmation() {
 }
 
 bool ESP32Remote::request_controller_bond_deletion_confirmation() {
+  if (this->pending_operation_ != PendingOperation::NONE)
+    return this->pending_operation_ == PendingOperation::DELETE_CONTROLLER_BOND;
+  if (this->classic_input_connecting_ && !this->classic_input_known())
+    return false;
   if (!this->classic_input_bda_known_ && this->classic_input_device_ == nullptr)
     return false;
   this->pending_operation_ = PendingOperation::DELETE_CONTROLLER_BOND;
@@ -834,6 +846,8 @@ bool ESP32Remote::seed_classic_input_descriptor_() {
 }
 
 bool ESP32Remote::request_classic_input_pairing() {
+  if (this->pending_operation_ != PendingOperation::NONE)
+    return false;
   if (this->input_bindings_.empty() || this->classic_input_name_.empty())
     return false;
   if (this->classic_input_connected_)

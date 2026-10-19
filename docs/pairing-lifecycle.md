@@ -111,6 +111,12 @@ when the active Bluetooth operation makes that safe. Errors survive reloads
 until the user starts another operation. A success result clears once the new
 steady state is visible.
 
+Both HTTP backends publish `relationships` and `pairing_operation` using the
+shared firmware model in `esp32_remote_pairing.h`. Both pages render that
+contract; Configure adds its picker selection without inferring relationship
+state. An active Pair or Unpair disables both panels, and the other panel names
+the operation blocking it.
+
 ## Implementation gaps
 
 The accepted design requires correcting these known behaviours:
@@ -120,5 +126,4 @@ The accepted design requires correcting these known behaviours:
 - universal-remote Unpair can accept the old peer again automatically;
 - web remote Pair currently enters Configure mode;
 - Configure mode currently waits for an HID report before persisting pairing;
-- each page currently derives state and renders pairing controls separately;
 - accepted operations lack reliable completion and failure tracking.

@@ -196,16 +196,16 @@ function updatePairRecovery(s){
   const selection=selectedPairingPeer(s)||identity.address&&identity
   const relationshipContract=PairingLifecycle.configureContract(s,'universal_remote',selection)
   const confirmed=!!s.hid_pair_complete&&connectionMatches
-  const paired=s.relationships?.universal_remote?relationshipContract.relationship.state!=='unpaired':saved||confirmed
-  const pairing=relationshipContract.operation.state==='pairing'
+  const paired=control&&s.relationships?.universal_remote?relationshipContract.relationship.state!=='unpaired':saved||confirmed
+  const pairing=control?relationshipContract.operation.state==='pairing':!!s.hid_pairing
 
   peerPickerRegion.hidden=!control||paired
   universalPairingTip.hidden=!control||paired
   forgetPairButton.hidden=false
   forgetPairButton.disabled=pending||!identity.address
   forgetPairButton.textContent=pending?'Unpairing…':'Unpair'
-  peerPickerButton.disabled=pending||paired||pairing||open
-  pairButton.disabled=pending||paired||pairing||open||!selection
+  peerPickerButton.disabled=pending||paired||pairing||open||relationshipContract.busy
+  pairButton.disabled=pending||paired||pairing||open||!selection||relationshipContract.busy
   pairButton.textContent=pairing&&!paired?'Pairing…':'Pair'
   hidNext.disabled=!paired
   editCommandsButton.disabled=!control&&!paired

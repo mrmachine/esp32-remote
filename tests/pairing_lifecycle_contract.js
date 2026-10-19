@@ -48,70 +48,6 @@ function compare(bridgeState, configureState, expected) {
   }
 }
 
-compare(
-  bridgePairingContract(
-    {controller: {name: 'Remote 3', address: 'AA:BB', transport: 'ble_hid', connected: true}},
-    'universal_remote'
-  ),
-  configurePairingContract(
-    {hid_connected: true, hid_address: 'AA:BB', hid_name: 'Remote 3', hid_transport: 'ble_hid'},
-    'universal_remote'
-  ),
-  {status: 'Connected', pair: false, unpair: true}
-);
-assert.equal(
-  rendered(bridgePairingContract({controller: {}}, 'universal_remote')).state.pairEnabled,
-  true,
-  'the prefactor retains the existing web Pair action until backend selection is available'
-);
-compare(
-  bridgePairingContract(
-    {controller: {searching: true}},
-    'universal_remote'
-  ),
-  configurePairingContract(
-    {device_refreshing: true},
-    'universal_remote'
-  ),
-  {status: 'Searching', pair: false, unpair: false}
-);
-compare(
-  bridgePairingContract(
-    {controller: {name: 'Remote 3', address: 'AA:BB', transport: 'ble_hid', known: true}},
-    'universal_remote'
-  ),
-  configurePairingContract(
-    {saved_controller_address: 'AA:BB', saved_controller_name: 'Remote 3', saved_controller_transport: 'ble_hid'},
-    'universal_remote'
-  ),
-  {status: 'Disconnected', pair: false, unpair: true}
-);
-compare(
-  bridgePairingContract(
-    {relationships: {universal_remote: {state: 'unpaired', peer: {}, selected_peer: {address: 'AA:BB'}}}},
-    'universal_remote'
-  ),
-  configurePairingContract(
-    {relationships: {universal_remote: {state: 'unpaired', peer: {}, selected_peer: {address: 'AA:BB'}}}},
-    'universal_remote'
-  ),
-  {status: 'Unpaired', pair: true, unpair: false}
-);
-compare(
-  bridgePairingContract({controller: {connecting: true}}, 'universal_remote'),
-  configurePairingContract(
-    {hid_pairing: true, hid_address: 'AA:BB'},
-    'universal_remote',
-    {address: 'AA:BB'}
-  ),
-  {status: 'Pairing', pair: false, unpair: false}
-);
-assert.equal(
-  rendered(bridgePairingContract({controller: {error: 'Try again'}}, 'universal_remote')).state.pairEnabled,
-  true,
-  'a legacy pairing failure must leave Pair available for recovery'
-);
-
 for (const operation of [
   {state: 'unpairing', status: 'Unpairing', pair: false, unpair: false, relationship: 'connected'},
   {state: 'pairing_failed', status: 'Pairing failed', pair: true, unpair: false, relationship: 'unpaired'},
@@ -141,35 +77,6 @@ for (const operation of [
     operation
   );
 }
-
-const backendIdentity = configurePairingContract(
-  {
-    saved_controller_address: 'AA:BB',
-    saved_controller_name: 'Backend remote',
-    saved_controller_transport: 'ble_hid',
-  },
-  'universal_remote'
-);
-assert.deepEqual(backendIdentity.relationship.peer, {
-  name: 'Backend remote',
-  address: 'AA:BB',
-  transport: 'ble_hid',
-});
-const target = configurePairingContract(
-  {target_device_bonded: true, target_device_address: '11:22'},
-  'target_device'
-);
-assert.equal(target.relationship.state, 'disconnected');
-assert.equal(target.relationship.peer.address, '11:22');
-const originalCapture = configurePairingContract(
-  {hid_connected: true, hid_address: '33:44'},
-  'target_device'
-);
-assert.equal(
-  originalCapture.relationship.state,
-  'unpaired',
-  'original-remote capture must not become the target-device relationship'
-);
 
 for (const role of ['universal_remote', 'target_device']) {
   for (const scenario of [
@@ -210,19 +117,27 @@ for (const state of ['connected', 'disconnected', 'unpaired']) {
   assert.equal(result.elements.name.textContent, state === 'unpaired' ? 'Not configured' : 'Unnamed');
 }
 
-// An existing bond reconnects without entering pairing or blocking Unpair.
-const reconnecting = rendered(bridgePairingContract({controller: {
-  name: 'Harmony Keyboard', known: true, connecting: true,
-}}, 'universal_remote'));
-assert.equal(reconnecting.state.status, 'Connecting');
-assert.equal(reconnecting.elements.unpair.disabled, false);
-assert.equal(reconnecting.elements.pair.textContent, 'Connecting…');
-const connectionFailure = rendered(bridgePairingContract({controller: {
-  known: true, error: 'Connection unavailable',
-}}, 'universal_remote'));
-assert.equal(connectionFailure.state.status, 'Connection failed');
-const recoveredConnection = rendered(bridgePairingContract({controller: {
-  known: true, connected: true, error: 'Old connection error',
-}}, 'universal_remote'));
-assert.equal(recoveredConnection.state.status, 'Connected');
-assert.equal(recoveredConnection.elements.error.hidden, true);
+// A busy operation disables both roles without changing the other relationship.
+for(const role of ['target_device','universal_remote']){
+  for(const state of ['pairing','unpairing']){
+    const other=role==='target_device'?'universal_remote':'target_device';
+    const source={relationships:{[role]:{state:'unpaired',pair_available:true},
+      [other]:{state:'connected',peer:{address:'AA:BB'}}},
+      pairing_operation:{role,state}};
+    for(const adapter of [bridgePairingContract,configurePairingContract]){
+      for(const panel of [role,other]){
+        const result=rendered(adapter(source,panel,{address:'CC:DD'}));
+        assert.equal(result.elements.pair.disabled,true);
+        assert.equal(result.elements.unpair.disabled,true);
+      }
+    }
+  }
+}
+// Picker selection never overrides backend admission.
+const denied={relationships:{universal_remote:{state:'unpaired',pair_available:false}}};
+assert.equal(rendered(configurePairingContract(denied,'universal_remote',{address:'AA:BB'})).state.pairEnabled,false);
+// Legacy display fields cannot create a relationship in either page.
+for(const adapter of [bridgePairingContract,configurePairingContract]){
+  assert.equal(adapter({controller:{known:true,address:'AA:BB'},saved_controller_address:'AA:BB'},
+    'universal_remote').relationship.state,undefined);
+}

@@ -1,5 +1,6 @@
 #include "esp32_remote_web.h"
 #include "bridge_ui.h"
+#include "esphome/components/esp32_ble/esp32_remote_pairing.h"
 
 #include "esphome/components/esp32_ble/esp32_remote_mode.h"
 #include "esphome/components/network/util.h"
@@ -308,7 +309,8 @@ esp_err_t ESP32RemoteWeb::handle_remote_(httpd_req_t *req) {
   } else if (httpd_query_key_value(body, "mode", value, sizeof(value)) == ESP_OK &&
              std::strcmp(value, "learner") == 0) {
     ESP_LOGI(TAG, "Configure requested through the web mode action");
-    ok = esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::LEARNER);
+    ok = std::strcmp(this->remote_->pending_operation_name(), "none") == 0 &&
+         esp32_remote_mode::save(esp32_remote_mode::FirmwareMode::LEARNER);
     if (ok)
       this->restart_at_ms_ = millis() + 800;
   }
@@ -421,7 +423,24 @@ size_t ESP32RemoteWeb::state_json_(bool include_actions) {
         append("%s{\"id\":\"%s\",\"name\":\"%s\"}", index == 0 ? "" : ",",
                json_escape(actions[index]).c_str(), json_escape(names[index]).c_str());
     }
-    append("]}");
+    const esp32_remote_pairing::Peer target{this->remote_->has_target_pairing(),
+        this->remote_->is_connected(), this->remote_->target_device_name(),
+        this->remote_->target_peer_address(), "ble_hid"};
+    const esp32_remote_pairing::Peer universal{this->remote_->classic_input_known(),
+        this->remote_->classic_input_connected(), this->remote_->classic_input_name(),
+        this->remote_->classic_input_address(), "classic_hid"};
+    auto operation = esp32_remote_pairing::input_operation("universal_remote", universal,
+        this->remote_->classic_input_connecting(), false,
+        this->remote_->classic_input_discovering(), this->remote_->classic_input_error());
+    const std::string pending = this->remote_->pending_operation_name();
+    if (pending == "pairing")
+      operation = {"target_device", "pairing", ""};
+    else if (pending == "bond deletion")
+      operation = {"target_device", "unpairing", ""};
+    else if (pending == "universal-remote unpair")
+      operation = {"universal_remote", "unpairing", ""};
+    const auto pairing = esp32_remote_pairing::json(target, universal, operation, json_escape);
+    append("],%s}", pairing.c_str());
   } else {
     append(",\"remote\":null");
   }
