@@ -346,23 +346,53 @@ bool ESP32Remote::install_runtime_config(const uint8_t *data, size_t length, std
 }
 
 void ESP32Remote::load_runtime_config_() {
-  nvs_handle_t handle;
-  if (nvs_open("esp32_remote", NVS_READONLY, &handle) != ESP_OK)
-    return;
-  size_t length = 0;
-  esp_err_t result = nvs_get_blob(handle, "runtime_cfg", nullptr, &length);
-  if (result != ESP_OK || length < 16 || length > 24576) {
+  // Earlier releases stored the installed bundle in esp32rc. Read it only
+  // when the current namespace has no bundle, then move it after validation.
+  for (const char *name : {"esp32_remote", "esp32rc"}) {
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(name, NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND)
+      continue;
+    if (result != ESP_OK) {
+      ESP_LOGE(TAG, "Could not open saved runtime configuration: %s", esp_err_to_name(result));
+      return;
+    }
+    size_t length = 0;
+    result = nvs_get_blob(handle, "runtime_cfg", nullptr, &length);
+    if (result == ESP_ERR_NVS_NOT_FOUND) {
+      nvs_close(handle);
+      continue;
+    }
+    if (result != ESP_OK || length < 16 || length > 24576) {
+      nvs_close(handle);
+      ESP_LOGE(TAG, "Stored runtime configuration has an invalid size or could not be read");
+      return;
+    }
+    std::vector<uint8_t> data(length);
+    result = nvs_get_blob(handle, "runtime_cfg", data.data(), &length);
     nvs_close(handle);
+    if (result != ESP_OK)
+      return;
+    const bool migrate = std::strcmp(name, "esp32rc") == 0;
+    std::string error;
+    if (!this->apply_runtime_config_(data.data(), length, error, migrate)) {
+      ESP_LOGE(TAG, "Stored runtime remote configuration rejected: %s", error.c_str());
+      return;
+    }
+    if (migrate) {
+      // Keep the legacy copy if saving failed; never remove the only bundle.
+      if (nvs_open(name, NVS_READWRITE, &handle) == ESP_OK) {
+        result = nvs_erase_key(handle, "runtime_cfg");
+        if (result == ESP_OK || result == ESP_ERR_NVS_NOT_FOUND)
+          result = nvs_commit(handle);
+        nvs_close(handle);
+        if (result != ESP_OK)
+          ESP_LOGW(TAG, "Could not remove migrated legacy configuration: %s", esp_err_to_name(result));
+      }
+      ESP_LOGI(TAG, "Migrated installed remote configuration from esp32rc");
+    }
     return;
   }
-  std::vector<uint8_t> data(length);
-  result = nvs_get_blob(handle, "runtime_cfg", data.data(), &length);
-  nvs_close(handle);
-  if (result != ESP_OK)
-    return;
-  std::string error;
-  if (!this->apply_runtime_config_(data.data(), length, error, false))
-    ESP_LOGE(TAG, "Stored runtime remote configuration rejected: %s", error.c_str());
 }
 
 bool ESP32Remote::apply_runtime_config_(const uint8_t *data, size_t length, std::string &error, bool persist) {

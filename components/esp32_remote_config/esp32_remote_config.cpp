@@ -2496,8 +2496,11 @@ bool ESP32RemoteConfig::reset_configuration_() {
 
   this->clear_persisted_controller_();
   this->clear_persisted_target_remote_();
-  nvs_handle_t handle;
-  if (nvs_open(CONTROLLER_NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
+  for (const char *name : {CONTROLLER_NVS_NAMESPACE, "esp32rc"}) {
+    nvs_handle_t handle;
+    const esp_err_t opened = nvs_open(name, NVS_READWRITE, &handle);
+    if (opened != ESP_OK)
+      return false;
     esp_err_t result = nvs_erase_key(handle, "runtime_cfg");
     if (result == ESP_OK || result == ESP_ERR_NVS_NOT_FOUND)
       result = nvs_commit(handle);
