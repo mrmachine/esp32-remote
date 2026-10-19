@@ -10,6 +10,7 @@
 #include <esp_http_server.h>
 #include <atomic>
 #include <mutex>
+#include <ostream>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,14 @@ struct ReportCapture {
   esp_hid_usage_t usage;
   std::string data;
   bool inferred{false};
+};
+
+struct InputObservation {
+  uint32_t sequence;
+  uint16_t report_id;
+  uint8_t map_index;
+  esp_hid_usage_t usage;
+  std::string data;
 };
 
 struct ActionTrial {
@@ -218,6 +227,9 @@ class ESP32RemoteConfig final : public Component,
   void refresh_target_device_bond_state_();
   void identify_known_profile_locked_();
   void adopt_known_wake_profile_locked_();
+  void observe_input_(uint16_t report_id, uint8_t map_index, esp_hid_usage_t usage,
+                      const uint8_t *data, size_t length);
+  void write_input_observations_(std::ostream &out) const;
   std::string state_json_();
   std::string guided_state_json_(bool include_devices = false,
                                  bool include_advertisements = false);
@@ -290,6 +302,8 @@ class ESP32RemoteConfig final : public Component,
   uint32_t guided_last_report_ms_{0};
   uint32_t guided_deferred_complete_ms_{0};
   uint32_t pairing_started_ms_{0};
+  uint32_t input_observation_sequence_{0};
+  std::vector<InputObservation> input_observations_{};
   uint32_t hid_input_count_{0};
   uint32_t last_hid_input_ms_{0};
   uint32_t next_hid_reconnect_ms_{0};

@@ -1336,6 +1336,8 @@ void ESP32RemoteConfig::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_even
     this->hid_report_error_.clear();
     this->hid_input_count_++;
     this->last_hid_input_ms_ = millis();
+    this->observe_input_(param->input.report_id, param->input.map_index,
+                         param->input.usage, param->input.data, param->input.length);
     const uint8_t *input_address = esp_hidh_dev_bda_get(param->input.dev);
     ESP_LOGI(TAG,
              "HID input report #%u from %s: usage=%u map=%u id=%u length=%u data=%s",
@@ -3144,6 +3146,49 @@ void ESP32RemoteConfig::refresh_target_device_bond_state_() {
   this->target_device_bonded_ = bonded;
 }
 
+// Called under mutex_ by the HID callback. Observations never start a trial or
+// dispatch target commands; keep only a bounded window for the polling editor.
+void ESP32RemoteConfig::observe_input_(uint16_t report_id, uint8_t map_index,
+                                      esp_hid_usage_t usage, const uint8_t *data,
+                                      size_t length) {
+  if (this->capture_role_ != "control" || this->trial_active_ || data == nullptr ||
+      length == 0 || length > 64)
+    return;
+  if (this->input_observations_.size() == 16)
+    this->input_observations_.erase(this->input_observations_.begin());
+  this->input_observations_.push_back(
+      {++this->input_observation_sequence_, report_id, map_index, usage,
+       hex_bytes(data, length)});
+}
+
+// Append directly to the status stream. Avoid nested buffers and temporary
+// JSON copies in the fragmented Bluetooth heap.
+void ESP32RemoteConfig::write_input_observations_(std::ostream &out) const {
+  // Compact tuples keep a full Harmony history below 1 KiB. Larger reports
+  // retain fewer recent entries rather than growing the status response.
+  static constexpr size_t MAX_PREVIEW_JSON_BYTES = 1024;
+  size_t first = this->input_observations_.size();
+  size_t bytes = 0;
+  while (first > 0) {
+    const size_t entry_bytes = this->input_observations_[first - 1].data.size() + 48;
+    if (bytes + entry_bytes > MAX_PREVIEW_JSON_BYTES)
+      break;
+    bytes += entry_bytes;
+    first--;
+  }
+  out << ",\"input_observation_sequence\":" << this->input_observation_sequence_
+      << ",\"input_observations\":[";
+  for (size_t index = first; index < this->input_observations_.size(); index++) {
+    const auto &report = this->input_observations_[index];
+    if (index != first) out << ',';
+    const unsigned type = report.usage == ESP_HID_USAGE_KEYBOARD ? 1 :
+                          report.usage == ESP_HID_USAGE_CCONTROL ? 2 : 3;
+    out << '[' << report.sequence << ',' << type << ',' << report.report_id
+        << ',' << static_cast<unsigned>(report.map_index) << ",\"" << report.data << "\"]";
+  }
+  out << ']';
+}
+
 std::string ESP32RemoteConfig::state_json_() {
   const bool target_device_bonded = this->target_device_bonded_.load();
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -3226,8 +3271,9 @@ std::string ESP32RemoteConfig::state_json_() {
       << ",\"hid_report_ready\":" << (this->hid_report_ready_ ? "true" : "false")
       << ",\"hid_report_error\":\"" << json_escape(this->hid_report_error_) << "\""
       << ",\"hid_input_count\":" << this->hid_input_count_
-      << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_
-      << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
+      << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_;
+  this->write_input_observations_(out);
+  out << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
       << ",\"pair_forget_pending\":"
       << (this->pair_forget_pending_ ? "true" : "false")
       << ",\"pairing_elapsed_ms\":"
@@ -3467,8 +3513,9 @@ std::string ESP32RemoteConfig::guided_state_json_(bool include_devices,
       << ",\"hid_report_ready\":" << (this->hid_report_ready_ ? "true" : "false")
       << ",\"hid_report_error\":\"" << json_escape(this->hid_report_error_) << "\""
       << ",\"hid_input_count\":" << this->hid_input_count_
-      << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_
-      << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
+      << ",\"last_hid_input_ms\":" << this->last_hid_input_ms_;
+  this->write_input_observations_(out);
+  out << ",\"hid_pairing\":" << (this->hid_pairing_ ? "true" : "false")
       << ",\"pair_forget_pending\":"
       << (this->pair_forget_pending_ ? "true" : "false")
       << ",\"pairing_elapsed_ms\":"
@@ -3783,12 +3830,14 @@ esp_err_t ESP32RemoteConfig::state_handler_(httpd_req_t *req) {
   // largest contiguous block while both Bluetooth stacks are active. Return
   // the compact schema instead of letting std::ostringstream abort the device.
   bool radio_scan_active = false;
+  bool universal_remote_active = false;
   {
     std::lock_guard<std::mutex> lock(self->mutex_);
+    universal_remote_active = self->capture_role_ == "control";
     radio_scan_active = self->power_sequence_active_ ||
                         self->classic_refresh_state_ != ClassicRefreshState::IDLE;
   }
-  const bool compact = radio_scan_active ||
+  const bool compact = radio_scan_active || universal_remote_active ||
                        heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 24 * 1024;
   const std::string body =
       compact ? self->guided_state_json_() : self->state_json_();
