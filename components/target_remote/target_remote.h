@@ -23,7 +23,7 @@ class TargetRemote : public Component {
   void set_remote_name(const std::string &name) { this->remote_name_ = name; }
   void set_target_appearance(uint16_t appearance) { this->target_appearance_ = appearance; }
   void set_tap_duration_ms(uint16_t duration_ms) { this->tap_duration_ms_ = duration_ms; }
-  void set_wake_token(const std::vector<uint8_t> &token) { this->wake_token_ = token; }
+  void set_wake_token(const std::vector<uint8_t> &token);
   void set_pairing_peer_address(uint8_t a, uint8_t b, uint8_t c, uint8_t d,
                                 uint8_t e, uint8_t f);
   void set_prefer_configured_wake_token(bool prefer) {
