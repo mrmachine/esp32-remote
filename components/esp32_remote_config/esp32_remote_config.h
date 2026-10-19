@@ -251,6 +251,7 @@ class ESP32RemoteConfig final : public Component,
   std::atomic<uint32_t> next_hidh_attempt_ms_{0};
   bool front_button_pressed_{false};
   bool learner_mode_{false};
+  esp_gatt_if_t hidh_gattc_if_{ESP_GATT_IF_NONE};
   std::atomic<bool> hidh_initialised_{false};
   std::atomic<bool> hidh_initialising_{false};
   bool press_active_{false};

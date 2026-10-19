@@ -76,6 +76,8 @@ class ESP32Remote final : public target_remote::TargetRemote {
                          const std::string &target_action);
   void bt_gap_event_handler(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param);
   void gap_event_handler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param);
+  void gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
+                           esp_ble_gattc_cb_param_t *param);
   void gatts_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if,
                            esp_ble_gatts_cb_param_t *param);
   bool play_action(const std::string &action_id, const char *source = "automation");
@@ -186,6 +188,7 @@ class ESP32Remote final : public target_remote::TargetRemote {
   uint32_t pending_until_ms_{0};
   std::vector<InputBinding> input_bindings_{};
   std::string classic_input_name_{};
+  esp_gatt_if_t hidh_gattc_if_{ESP_GATT_IF_NONE};
   std::atomic<bool> hidh_initialised_{false};
   std::atomic<bool> hidh_initialising_{false};
   std::atomic<bool> classic_input_connected_{false};

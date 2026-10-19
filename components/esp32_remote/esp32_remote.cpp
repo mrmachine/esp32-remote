@@ -5,6 +5,8 @@
 
 #include <esp_hidh_bluedroid.h>
 #include <esp_hidh_api.h>
+#include <esp_hidh_gattc.h>
+#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include <esp_heap_caps.h>
 #include <esp_private/esp_hidh_private.h>
 #include <esp_system.h>
@@ -286,6 +288,19 @@ void ESP32Remote::gap_event_handler(esp_gap_ble_cb_event_t event,
                                 esp_ble_gap_cb_param_t *param) {
   if (!this->learner_mode_)
     target_remote::TargetRemote::gap_event_handler(event, param);
+}
+
+void ESP32Remote::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
+                                    esp_ble_gattc_cb_param_t *param) {
+  if (this->learner_mode_)
+    return;
+  target_remote::TargetRemote::gattc_event_handler(event, gattc_if, param);
+  // esp_hidh_init also registers a BLE HID client, even for a Classic remote.
+  // Its registration callback releases the initialisation task's semaphore.
+  if (!esp32_remote_hid_client::owns_event(this->hidh_initialised_, this->hidh_initialising_,
+                                           this->hidh_gattc_if_, event, gattc_if, param))
+    return;
+  esp_hidh_gattc_event_handler(event, gattc_if, param);
 }
 
 void ESP32Remote::gatts_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if,

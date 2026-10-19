@@ -9,6 +9,7 @@
 #include <esp_hidh_bluedroid.h>
 #include <esp_hidh_api.h>
 #include <esp_hidh_gattc.h>
+#include "esphome/components/esp32_ble/esp32_remote_hid_client.h"
 #include <esp_private/esp_hidh_private.h>
 #include <esp_gap_ble_api.h>
 #include <esp_heap_caps.h>
@@ -1112,8 +1113,10 @@ void ESP32RemoteConfig::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt
       }
     }
   }
-  if (this->hidh_initialised_ || this->hidh_initialising_)
-    esp_hidh_gattc_event_handler(event, gattc_if, param);
+  if (!esp32_remote_hid_client::owns_event(this->hidh_initialised_, this->hidh_initialising_,
+                                           this->hidh_gattc_if_, event, gattc_if, param))
+    return;
+  esp_hidh_gattc_event_handler(event, gattc_if, param);
 }
 
 void ESP32RemoteConfig::hidh_callback_(void *arg, esp_event_base_t, int32_t id, void *event_data) {
