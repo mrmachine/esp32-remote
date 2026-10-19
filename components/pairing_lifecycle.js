@@ -70,7 +70,7 @@ function view(contract={}){
 
 function render(elements,contract,options={}){
   const state=view(contract),statusClass=options.statusClass||'status';
-  if(elements.name)elements.name.textContent=state.identity.name||'Not configured';
+  if(elements.name)elements.name.textContent=state.identity.name||(state.relationshipState==='unpaired'?'Not configured':'Unnamed');
   if(elements.metadata)elements.metadata.textContent=options.metadata?options.metadata(state.identity):[state.identity.address,state.identity.transport].filter(Boolean).join(' · ');
   if(elements.status){
     elements.status.textContent=state.status;

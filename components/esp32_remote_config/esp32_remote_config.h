@@ -337,7 +337,7 @@ class ESP32RemoteConfig final : public Component,
   bool known_profile_adopted_without_pair_{false};
   esp_bd_addr_t target_device_address_{};
   bool target_device_address_configured_{false};
-  std::atomic<bool> target_device_bond_refresh_pending_{false};
+  std::atomic<bool> target_device_bond_refresh_pending_{true};
   std::atomic<bool> target_device_bonded_{false};
   std::vector<uint8_t> known_xgimi_wake_token_{};
   std::string hid_name_{};

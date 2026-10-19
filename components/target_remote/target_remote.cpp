@@ -35,8 +35,8 @@ static constexpr uint32_t HID_SUBSCRIPTION_PREF_KEY = 0x58474831;
 // record version so firmware carrying that ambiguous legacy proof starts from
 // not-ready and requires genuine CCCD writes once.
 static constexpr uint8_t HID_SUBSCRIPTION_PREF_MAGIC = 0xD5;
-static constexpr uint32_t TARGET_NAME_PREF_KEY = 0x58474E31;
-static constexpr uint8_t TARGET_NAME_PREF_MAGIC = 0x4E;
+static constexpr uint32_t TARGET_NAME_PREF_KEY = esp32_remote_identity::TARGET_NAME_PREF_KEY;
+static constexpr uint8_t TARGET_NAME_PREF_MAGIC = esp32_remote_identity::TARGET_NAME_PREF_MAGIC;
 static constexpr uint16_t TARGET_NAME_GATTC_APP_ID = 0x5243;
 static constexpr uint16_t GENERIC_ACCESS_SERVICE_UUID = 0x1800;
 static constexpr uint16_t DEVICE_NAME_CHARACTERISTIC_UUID = 0x2A00;

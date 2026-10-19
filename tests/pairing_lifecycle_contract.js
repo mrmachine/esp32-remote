@@ -204,3 +204,8 @@ for (const role of ['universal_remote', 'target_device']) {
     );
   }
 }
+
+for (const state of ['connected', 'disconnected', 'unpaired']) {
+  const result = rendered({relationship: {state, peer: {address: state === 'unpaired' ? '' : '11:22'}}});
+  assert.equal(result.elements.name.textContent, state === 'unpaired' ? 'Not configured' : 'Unnamed');
+}

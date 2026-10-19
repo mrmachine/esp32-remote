@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esphome/components/esp32_ble/ble.h"
+#include "esphome/components/esp32_ble/esp32_remote_identity.h"
 #include "esphome/components/esp32_ble_server/ble_characteristic.h"
 #include "esphome/components/esp32_ble_server/ble_server.h"
 #include "esphome/core/component.h"
@@ -157,12 +158,7 @@ class TargetRemote : public Component {
     uint8_t magic;
     uint8_t flags;
   };
-  struct SavedTargetName {
-    uint8_t magic;
-    uint8_t address[ESP_BD_ADDR_LEN];
-    uint8_t length;
-    char name[64];
-  };
+  using SavedTargetName = esp32_remote_identity::SavedTargetName;
 
   esp32_ble::ESP32BLE *ble_{nullptr};
   esp32_ble_server::BLEServer *server_{nullptr};

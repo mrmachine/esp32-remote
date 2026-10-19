@@ -1,6 +1,7 @@
 #include "esp32_remote_config.h"
 #include "learner_ui.h"
 #include "esphome/components/esp32_ble/esp32_remote_mode.h"
+#include "esphome/components/esp32_ble/esp32_remote_identity.h"
 
 #include "esphome/core/hal.h"
 #include "esphome/components/wifi/wifi_component.h"
@@ -3116,6 +3117,9 @@ void ESP32RemoteConfig::reset_capture_() {
 
 void ESP32RemoteConfig::refresh_target_device_bond_state_() {
   bool bonded = false;
+  if (!this->target_device_address_configured_)
+    this->target_device_address_configured_ =
+        esp32_remote_identity::load_target_address(this->target_device_address_);
   if (!this->target_device_address_configured_) {
     this->target_device_bonded_ = false;
     return;
