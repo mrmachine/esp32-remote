@@ -16,7 +16,7 @@ class MappingPreviewTests(unittest.TestCase):
                       'function invalidateMappingPreview(', 'function previewReportIsRelease(', 'function paintMappingPreview(',
                       'function previewObservation(', 'function updateMappingPreview(', 'function mergeInstalledController(',
                       'function trialTarget(')
-        script = """
+        script = (ROOT / "components/hid_reports.js").read_text() + """
 const assert=require('node:assert/strict');
 let mappingPreviewSequence=0,mappingPreviewBoot='boot',mappingPreviewRows=new Set(),
  mappingPreviewMessage='',mappingPreviewLive=null,mappingPreviewCaptureKey='',mappingPreviewEpoch=0;
@@ -50,6 +50,11 @@ clearedMappingActions.add('back:short');
 updateMappingPreview(state(6,[{...press('B400000076487E3F'),sequence:6}]));
 assert.equal(mappingPreviewMessage,'No saved mapping for this button.');
 assert.equal(JSON.stringify(saved),original,'Verification changed saved mappings');
+const descriptor='050C0901A1018503751095028160C0';
+assert.equal(previewReportMatches(press('B200000076487E1F'),press('B200000076487E3F'),descriptor),true);
+assert.equal(previewReportMatches(press('B200000076487E1F'),press('B700000076487E3F'),descriptor),false);
+assert.equal(previewReportMatches(press('B200000076487E1F'),press('B200000076487E3F'),descriptor.replace('9502','9504')),false);
+assert.equal(previewReportMatches(press('B200000076487E1F'),press('B200000076487E3F'),'050C75'),false);
 assert.equal(previewReportMatches(press('AA'),{...press('aa'),report_id:1}),false);
 assert.equal(previewReportMatches({...press('AA'),map_index:0},{...press('AA'),map_index:1}),false);
 guided.running=true;

@@ -1,5 +1,6 @@
 #include "esp32_remote.h"
 #include "esphome/components/esp32_ble/esp32_remote_mode.h"
+#include "esphome/components/esp32_ble/esp32_remote_input.h"
 
 #include "esphome/core/log.h"
 
@@ -1487,15 +1488,19 @@ void ESP32Remote::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data
           [&](const InputBinding &binding) {
             return binding.report_type == this->input_report_type_ &&
                    binding.report_id == this->input_report_id_ &&
-                   binding.first_data == this->input_first_data_ &&
-                   !binding.release_data.empty() && binding.release_data == data;
+                   this->input_data_matches_(binding.report_id, binding.first_data, this->input_first_data_) &&
+                   !binding.release_data.empty() && this->input_data_matches_(binding.report_id, binding.release_data, data);
           });
       if (learned_release) {
         this->dispatch_input_release_();
         return;
       }
     }
-    if (all_zero(param->input.data, param->input.length)) {
+    const size_t declared_size = esphome::esp32_remote_input::report_size(
+        this->classic_input_descriptor_, param->input.report_id);
+    const size_t input_size = declared_size > 0 && declared_size <= data.size()
+                                  ? declared_size : data.size();
+    if (all_zero(data.data(), input_size)) {
       if (this->input_active_)
         this->dispatch_input_release_();
       return;
@@ -1509,6 +1514,17 @@ void ESP32Remote::handle_hidh_event_(esp_hidh_event_t event, esp_hidh_event_data
     }
     this->input_last_data_ = data;
   }
+}
+
+bool ESP32Remote::input_data_matches_(uint8_t report_id,
+                                      const std::vector<uint8_t> &expected,
+                                      const std::vector<uint8_t> &actual) const {
+  if (expected == actual)
+    return true;
+  const size_t size = esphome::esp32_remote_input::report_size(
+      this->classic_input_descriptor_, report_id);
+  return size > 0 && expected.size() >= size && actual.size() >= size &&
+         std::equal(expected.begin(), expected.begin() + size, actual.begin());
 }
 
 void ESP32Remote::enqueue_input_action_(const std::string &action) {
@@ -1546,11 +1562,11 @@ void ESP32Remote::dispatch_input_release_() {
   for (const auto &binding : this->input_bindings_) {
     if (binding.report_type != this->input_report_type_ ||
         binding.report_id != this->input_report_id_ ||
-        binding.first_data != this->input_first_data_)
+        !this->input_data_matches_(binding.report_id, binding.first_data, this->input_first_data_))
       continue;
     matching_bindings++;
     const bool alternate_seen = !binding.alternate_data.empty() &&
-                                binding.alternate_data == this->input_last_data_;
+                                this->input_data_matches_(binding.report_id, binding.alternate_data, this->input_last_data_);
     const bool is_long = binding.variant == "long";
     const bool variant_matches =
         (is_long && (wants_long || alternate_seen)) || (!is_long && !wants_long);

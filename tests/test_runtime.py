@@ -303,6 +303,9 @@ assert.deepEqual(failures, []);
             (root / "components/pairing_lifecycle.js").write_bytes(
                 (ROOT / "components/pairing_lifecycle.js").read_bytes()
             )
+            (root / "components/hid_reports.js").write_bytes(
+                (ROOT / "components/hid_reports.js").read_bytes()
+            )
             headers = embed_web_ui(root)
             for header in headers:
                 source = header.with_suffix(".html").read_bytes()
@@ -1782,7 +1785,7 @@ assert.deepEqual(failures, []);
         self.assertEqual(target["identity"]["appearance"], 0x03C0)
         self.assertFalse(target["pairing"]["installation_specific"])
         self.assertIn("hid_descriptor_characteristic_", runtime_header)
-        self.assertIn("binding.release_data == data", runtime)
+        self.assertIn("input_data_matches_(binding.report_id, binding.release_data, data)", runtime)
         self.assertIn("canonical_input_action", runtime)
         self.assertIn("completing it after 5 seconds", runtime)
         self.assertIn("Universal remote mappings are indistinguishable", bridge_ui)

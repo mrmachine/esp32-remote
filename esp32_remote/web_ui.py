@@ -22,11 +22,13 @@ def compress_web_ui(source: bytes) -> bytes:
 
 
 def render_web_ui_source(source: bytes, root: Path = ROOT) -> bytes:
-    marker = PAIRING_LIFECYCLE_MARKER.encode()
-    if marker not in source:
-        return source
-    shared = (root / PAIRING_LIFECYCLE_SOURCE).read_bytes()
-    return source.replace(marker, shared)
+    for marker, relative in (
+        (PAIRING_LIFECYCLE_MARKER, PAIRING_LIFECYCLE_SOURCE),
+        ("/*{{HID_REPORTS}}*/", "components/hid_reports.js"),
+    ):
+        if marker.encode() in source:
+            source = source.replace(marker.encode(), (root / relative).read_bytes())
+    return source
 
 
 def render_header(symbol: str, compressed: bytes) -> str:

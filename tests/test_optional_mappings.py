@@ -19,7 +19,7 @@ class OptionalMappingTests(unittest.TestCase):
                       'function withoutClearedMappings(',
                       'function mergeInstalledController(', 'async function reviewCapture(',
                       'async function finishConfiguration(')
-        script = """
+        script = (ROOT / 'components/hid_reports.js').read_text() + """
 const assert=require('node:assert/strict');
 const target={id:'tnm',name:'Projector',wake:{strategy:'counter'},actions:[{id:'back'},{id:'autofocus'}]},
  trial=(label,data)=>({label,target_action:label+':short',events:[{report_type:'keyboard',report_id:1,data}]}),
@@ -72,7 +72,7 @@ const learnButtons=[{id:'back'},{id:'autofocus'}],importedActionOrder=()=>['back
     def test_runtime_bundle_accepts_unmapped_original_commands(self):
         bridge = (ROOT / 'components/esp32_remote_web/bridge_ui.html').read_text()
         helpers = next(line for line in bridge.splitlines() if line.startswith('const nonzero='))
-        script = "const assert=require('node:assert/strict');\n" + helpers + '\n' + '\n'.join(
+        script = (ROOT / 'components/hid_reports.js').read_text() + "const assert=require('node:assert/strict');\n" + helpers + '\n' + '\n'.join(
             function(bridge, signature) for signature in (
                 'function runtimeIdentity(', 'function runtimeWake(',
                 'function powerCommandDelayMs(', 'function compileBundle(')
